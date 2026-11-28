@@ -384,6 +384,17 @@ export function TelemetryCharts({
           maxTimeS={sharedMaxTimeS}
           minY={0}
           maxY={craft.maxThrustN}
+          referenceLines={
+            craft.minThrottlePercent > 0
+              ? [
+                  {
+                    value: (craft.minThrottlePercent / 100) * craft.maxThrustN,
+                    color: 'rgba(56, 189, 248, 0.7)',
+                    label: `мин. ${craft.minThrottlePercent}%`,
+                  },
+                ]
+              : []
+          }
         />
       </div>
     </section>

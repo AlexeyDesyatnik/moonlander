@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ALTITUDE_CEILING_MULTIPLIER,
-  DEFAULT_FREE_FLIGHT_CADET_CRAFT,
-  DEFAULT_FREE_FLIGHT_INITIAL_CONDITIONS,
   MAX_FLIGHT_TIME_S,
   SIMULATION_DT_S,
   TRAINER_SKIP_AFTER_ATTEMPTS,
@@ -10,13 +8,17 @@ import {
   createInitialFlightState,
   isStageUnlocked,
   stepFlight,
+  type CraftConfig,
   type FlightOutcome,
   type FlightState,
+  type InitialConditions,
+  type League,
   type MissionProgression,
   type MissionStage,
 } from '@moonlander/shared';
 import { CraftPassportCard } from './CraftPassportCard.js';
 import { LanderCanvas } from './LanderCanvas.js';
+import { LeagueTopbarSwitch } from './LeagueSwitcher.js';
 import {
   KeyboardControlsCard,
   ManualThrottleBox,
@@ -27,7 +29,10 @@ import { MissionStageBar } from './MissionStageBar.js';
 import { TelemetryCharts, type TelemetryPoint } from './TelemetryCharts.js';
 
 interface TrainerFlightPageProps {
+  readonly craft: CraftConfig;
+  readonly initialConditions: InitialConditions;
   readonly progression: MissionProgression;
+  readonly onSelectLeague: (league: League) => void;
   readonly onSelectStage: (stage: MissionStage) => void;
   readonly onAttemptCompleted: (outcome: FlightOutcome) => void;
   readonly onSkipTrainer: () => void;
@@ -44,15 +49,15 @@ function toTelemetryPoint(state: FlightState): TelemetryPoint {
 }
 
 export function TrainerFlightPage({
+  craft,
+  initialConditions,
   progression,
+  onSelectLeague,
   onSelectStage,
   onAttemptCompleted,
   onSkipTrainer,
   onExitToHome,
 }: TrainerFlightPageProps) {
-  const craft = DEFAULT_FREE_FLIGHT_CADET_CRAFT;
-  const initialConditions = DEFAULT_FREE_FLIGHT_INITIAL_CONDITIONS;
-
   const [flightState, setFlightState] = useState<FlightState>(() =>
     createInitialFlightState(craft, initialConditions),
   );
@@ -182,7 +187,7 @@ export function TrainerFlightPage({
         <div className="topbar-left">
           <span className="topbar-title">Moonlander</span>
           <span className="badge badge--cyan">Свободный полёт</span>
-          <span className="badge">Лига: Курсанты</span>
+          <LeagueTopbarSwitch selectedLeague={craft.league} onSelectLeague={onSelectLeague} />
           <span className="badge">Попытка #{attemptNumber}</span>
         </div>
         <MissionStageBar
@@ -219,7 +224,7 @@ export function TrainerFlightPage({
 
       <main className="flight-grid">
         <div className="left-column">
-          <CraftPassportCard craft={craft} />
+          <CraftPassportCard craft={craft} currentFuelKg={flightState.fuelKg} />
           <KeyboardControlsCard />
         </div>
 
@@ -336,15 +341,22 @@ export function TrainerFlightPage({
               <div className="metric-sub">
                 {flightState.fuelKg <= 0 && !isFinished
                   ? 'Топливо на исходе'
-                  : `${flightState.throttlePercent.toFixed(0)}% от F_max`}
+                  : craft.maxThrustRateNPerS !== null || craft.minThrottlePercent > 0
+                    ? `${flightState.throttlePercent.toFixed(0)}% от F_max · цель ${commandedThrottle}%`
+                    : `${flightState.throttlePercent.toFixed(0)}% от F_max`}
               </div>
             </div>
           </div>
 
           <ManualThrottleBox
             sliderId="throttle-slider"
-            label="Целевая тяга двигателя (отклик 0.0 с)"
+            label={
+              craft.maxThrustRateNPerS !== null
+                ? `Целевая тяга (набор/сброс ±${craft.maxThrustRateNPerS} Н/с, мин. порог ${craft.minThrottlePercent}%)`
+                : 'Целевая тяга двигателя (мгновенный отклик 0–100%)'
+            }
             value={commandedThrottle}
+            minThrottlePercent={craft.minThrottlePercent}
             disabled={isFinished}
             onChange={setCommandedThrottle}
           />

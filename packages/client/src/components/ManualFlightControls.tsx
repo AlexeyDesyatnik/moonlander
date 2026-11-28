@@ -116,6 +116,7 @@ interface ManualThrottleBoxProps {
   readonly sliderId: string;
   readonly label: string;
   readonly value: number;
+  readonly minThrottlePercent?: number;
   readonly disabled?: boolean;
   readonly onChange: (throttlePercent: number) => void;
 }
@@ -124,16 +125,21 @@ export function ManualThrottleBox({
   sliderId,
   label,
   value,
+  minThrottlePercent = 0,
   disabled = false,
   onChange,
 }: ManualThrottleBoxProps) {
+  const clampedToFloor = value > 0 && value < minThrottlePercent;
+
   return (
     <div className="throttle-box">
       <div className="throttle-header">
         <label htmlFor={sliderId} className="panel-title">
           {label}
         </label>
-        <span className="throttle-percent">{value}%</span>
+        <span className="throttle-percent">
+          {clampedToFloor ? `${value}% → мин. ${minThrottlePercent}%` : `${value}%`}
+        </span>
       </div>
       <input
         id={sliderId}

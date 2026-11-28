@@ -7,6 +7,7 @@ import { roundTime } from './time.js';
 import type { CraftConfig, FlightOutcome, FlightState, InitialConditions } from './types.js';
 
 const EPSILON = 1e-12;
+const TANGENT_ALTITUDE_TOLERANCE_M = 1e-9;
 
 /**
  * Finds the earliest time delta in [0, maxDt] where
@@ -32,12 +33,17 @@ function findTouchdownDelta(
   }
 
   // Solve 0.5 * a * delta^2 + v0 * delta - h0 = 0
-  const discriminant = v0 * v0 + 2 * accelDown * h0;
-  if (discriminant < 0) {
-    return null;
+  const rawDiscriminant = v0 * v0 + 2 * accelDown * h0;
+  if (rawDiscriminant < 0) {
+    // Only upward acceleration (accelDown < 0) can yield rawDiscriminant < 0 for h0 > 0.
+    // Accept near-zero tangent roots only when true apex altitude h_apex = D / (2 * a) <= 1 nm.
+    const apexAltitudeM = rawDiscriminant / (2 * accelDown);
+    if (apexAltitudeM > TANGENT_ALTITUDE_TOLERANCE_M) {
+      return null;
+    }
   }
 
-  const sqrtD = Math.sqrt(discriminant);
+  const sqrtD = rawDiscriminant > 0 ? Math.sqrt(rawDiscriminant) : 0;
   const t1 = (-v0 - sqrtD) / accelDown;
   const t2 = (-v0 + sqrtD) / accelDown;
 
@@ -102,10 +108,11 @@ function integrateConstantThrustSubStep(
     subDt,
   );
   if (touchdownDelta !== null) {
+    const rawTouchdownSpeed = snapshot.descentSpeedMs + accelDown * touchdownDelta;
     return {
       timeS: roundTime(snapshot.timeS + touchdownDelta),
       altitudeM: 0,
-      descentSpeedMs: snapshot.descentSpeedMs + accelDown * touchdownDelta,
+      descentSpeedMs: Math.abs(rawTouchdownSpeed) < 1e-9 ? 0 : rawTouchdownSpeed,
       fuelKg: Math.max(0, snapshot.fuelKg - burnRateKgPerS * touchdownDelta),
       landed: true,
     };
@@ -119,6 +126,37 @@ function integrateConstantThrustSubStep(
     fuelKg: Math.max(0, snapshot.fuelKg - burnRateKgPerS * subDt),
     landed: false,
   };
+}
+
+function computeStepThrustN(
+  currentThrustN: number,
+  clampedCommandedThrottle: number,
+  hasFuel: boolean,
+  craft: CraftConfig,
+  dt: number,
+): number {
+  if (!hasFuel) {
+    return 0;
+  }
+
+  const effectiveTargetThrottle =
+    clampedCommandedThrottle <= EPSILON
+      ? 0
+      : Math.max(craft.minThrottlePercent, clampedCommandedThrottle);
+  const targetThrustN = (effectiveTargetThrottle / 100) * craft.maxThrustN;
+
+  if (craft.maxThrustRateNPerS === null) {
+    return targetThrustN;
+  }
+
+  const maxDeltaThrustN = craft.maxThrustRateNPerS * dt;
+  const deltaThrustN = targetThrustN - currentThrustN;
+  if (Math.abs(deltaThrustN) <= maxDeltaThrustN + EPSILON) {
+    return targetThrustN;
+  }
+
+  const stepped = currentThrustN + Math.sign(deltaThrustN) * maxDeltaThrustN;
+  return Math.max(0, Math.min(craft.maxThrustN, stepped));
 }
 
 export function createInitialFlightState(
@@ -148,22 +186,32 @@ export function stepFlight(
   }
 
   const clampedThrottle = Math.max(0, Math.min(100, commandedThrottlePercent));
-  const inertialMassKg = craft.dryMassKg + craft.initialFuelKg;
+  const inertialMassKg =
+    craft.league === 'testers'
+      ? craft.dryMassKg + state.fuelKg
+      : craft.dryMassKg + craft.initialFuelKg;
   const hasFuel = state.fuelKg > EPSILON;
-  const commandedThrustN = hasFuel ? (clampedThrottle / 100) * craft.maxThrustN : 0;
-  const burnRateKgPerS = commandedThrustN * craft.specificFuelConsumptionKgPerNs;
   const dt = SIMULATION_DT_S;
+  const stepThrustN = computeStepThrustN(
+    state.actualThrustN,
+    clampedThrottle,
+    hasFuel,
+    craft,
+    dt,
+  );
+  const burnRateKgPerS = stepThrustN * craft.specificFuelConsumptionKgPerNs;
 
   let subResult: SubStepResult;
-  let endThrustN = commandedThrustN;
-  let endThrottlePercent = hasFuel ? clampedThrottle : 0;
+  let endThrustN = stepThrustN;
+  let endThrottlePercent =
+    hasFuel && craft.maxThrustN > 0 ? (stepThrustN / craft.maxThrustN) * 100 : 0;
 
   if (burnRateKgPerS > EPSILON && burnRateKgPerS * dt >= state.fuelKg - EPSILON) {
     // Fuel runs out during (or at the exact end of) this step
     const burnDt = Math.min(dt, state.fuelKg / burnRateKgPerS);
     const poweredPart = integrateConstantThrustSubStep(
       state,
-      commandedThrustN,
+      stepThrustN,
       inertialMassKg,
       craft,
       burnDt,
@@ -174,10 +222,12 @@ export function stepFlight(
     } else {
       const coastDt = dt - burnDt;
       if (coastDt > EPSILON) {
+        const dryInertialMassKg =
+          craft.league === 'testers' ? craft.dryMassKg : inertialMassKg;
         subResult = integrateConstantThrustSubStep(
           { ...poweredPart, fuelKg: 0 },
           0,
-          inertialMassKg,
+          dryInertialMassKg,
           craft,
           coastDt,
         );
@@ -190,7 +240,7 @@ export function stepFlight(
   } else {
     subResult = integrateConstantThrustSubStep(
       state,
-      commandedThrustN,
+      stepThrustN,
       inertialMassKg,
       craft,
       dt,

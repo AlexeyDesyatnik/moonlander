@@ -1,34 +1,38 @@
 import {
-  DEFAULT_FREE_FLIGHT_CADET_CRAFT,
   EARTH_MOON_DISTANCE_KM,
   ONE_WAY_LIGHT_DELAY_S,
   ROUND_TRIP_LIGHT_DELAY_S,
+  type CraftConfig,
+  type League,
   type MissionProgression,
   type MissionStage,
 } from '@moonlander/shared';
 import { CraftPassportCard } from './CraftPassportCard.js';
+import { LeagueTopbarSwitch } from './LeagueSwitcher.js';
 import { MissionStageBar } from './MissionStageBar.js';
 
 interface AutopilotStagePageProps {
+  readonly craft: CraftConfig;
   readonly progression: MissionProgression;
+  readonly onSelectLeague: (league: League) => void;
   readonly onSelectStage: (stage: MissionStage) => void;
   readonly onExitToHome: () => void;
 }
 
 export function AutopilotStagePage({
+  craft,
   progression,
+  onSelectLeague,
   onSelectStage,
   onExitToHome,
 }: AutopilotStagePageProps) {
-  const craft = DEFAULT_FREE_FLIGHT_CADET_CRAFT;
-
   return (
     <div className="flight-shell">
       <header className="topbar">
         <div className="topbar-left">
           <span className="topbar-title">Moonlander</span>
           <span className="badge badge--cyan">Свободный полёт</span>
-          <span className="badge">Лига: Курсанты</span>
+          <LeagueTopbarSwitch selectedLeague={craft.league} onSelectLeague={onSelectLeague} />
         </div>
         <MissionStageBar progression={progression} onSelectStage={onSelectStage} />
         <div className="topbar-actions">
@@ -99,8 +103,9 @@ export function AutopilotStagePage({
             <p>
               Визуальный <strong>Конструктор автопилота</strong> с <strong>Блоком формулы</strong>,
               отладочный <strong>Полигон</strong> и зачётная <strong>Испытательная серия</strong>{' '}
-              будут подключены на следующем этапе разработки. Вы можете в любой момент вернуться на
-              ручные этапы, чтобы ещё раз проверить поведение <strong>Посадочного модуля</strong>.
+              будут подключены на следующем этапе разработки. Вы можете в любой момент переключать{' '}
+              <strong>Лигу</strong> или вернуться на ручные этапы, чтобы проверить поведение{' '}
+              <strong>Посадочного модуля</strong>.
             </p>
             <div className="autopilot-actions">
               <button

@@ -17,6 +17,8 @@ const testCadetCraft: CraftConfig = {
   gravityMs2: MOON_GRAVITY_MS2,
   softLandingMaxSpeedMs: CADET_SOFT_LANDING_SPEED_MS,
   returnReserveFuelKg: 180,
+  minThrottlePercent: 0,
+  maxThrustRateNPerS: null,
 };
 
 describe('Seam 1: Simulation core (Cadets)', () => {

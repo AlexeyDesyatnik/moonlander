@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ALTITUDE_CEILING_MULTIPLIER,
-  DEFAULT_FREE_FLIGHT_CADET_CRAFT,
-  DEFAULT_FREE_FLIGHT_INITIAL_CONDITIONS,
   EARTH_MOON_DISTANCE_KM,
   MAX_FLIGHT_TIME_S,
   ONE_WAY_LIGHT_DELAY_S,
@@ -11,14 +9,18 @@ import {
   createEarthControlFlight,
   isStageUnlocked,
   stepEarthControlFlight,
+  type CraftConfig,
   type EarthControlFlightState,
   type FlightOutcome,
+  type InitialConditions,
+  type League,
   type MissionProgression,
   type MissionStage,
 } from '@moonlander/shared';
 import { CraftPassportCard } from './CraftPassportCard.js';
 import { EarthMoonLink } from './EarthMoonLink.js';
 import { LanderCanvas } from './LanderCanvas.js';
+import { LeagueTopbarSwitch } from './LeagueSwitcher.js';
 import {
   KeyboardControlsCard,
   ManualThrottleBox,
@@ -29,7 +31,10 @@ import { MissionStageBar } from './MissionStageBar.js';
 import { TelemetryCharts, type TelemetryPoint } from './TelemetryCharts.js';
 
 interface EarthControlFlightPageProps {
+  readonly craft: CraftConfig;
+  readonly initialConditions: InitialConditions;
   readonly progression: MissionProgression;
+  readonly onSelectLeague: (league: League) => void;
   readonly onSelectStage: (stage: MissionStage) => void;
   readonly onAttemptCompleted: (outcome: FlightOutcome) => void;
   readonly onExitToHome: () => void;
@@ -43,14 +48,14 @@ function findFirstTrueEndIndex(earthFlight: EarthControlFlightState): number {
 }
 
 export function EarthControlFlightPage({
+  craft,
+  initialConditions,
   progression,
+  onSelectLeague,
   onSelectStage,
   onAttemptCompleted,
   onExitToHome,
 }: EarthControlFlightPageProps) {
-  const craft = DEFAULT_FREE_FLIGHT_CADET_CRAFT;
-  const initialConditions = DEFAULT_FREE_FLIGHT_INITIAL_CONDITIONS;
-
   const [earthFlight, setEarthFlight] = useState<EarthControlFlightState>(() =>
     createEarthControlFlight(craft, initialConditions),
   );
@@ -255,7 +260,7 @@ export function EarthControlFlightPage({
         <div className="topbar-left">
           <span className="topbar-title">Moonlander</span>
           <span className="badge badge--cyan">Свободный полёт</span>
-          <span className="badge">Лига: Курсанты</span>
+          <LeagueTopbarSwitch selectedLeague={craft.league} onSelectLeague={onSelectLeague} />
           <span className="badge">Попытка #{attemptNumber}</span>
         </div>
         <MissionStageBar progression={progression} onSelectStage={onSelectStage} />
@@ -288,7 +293,7 @@ export function EarthControlFlightPage({
 
       <main className="flight-grid">
         <div className="left-column">
-          <CraftPassportCard craft={craft} />
+          <CraftPassportCard craft={craft} currentFuelKg={displayedState.fuelKg} />
 
           {isFinished ? (
             <section className="panel light-speed-card" aria-label="Физический вывод о скорости света">
@@ -555,6 +560,7 @@ export function EarthControlFlightPage({
               sliderId="earth-throttle-slider"
               label="Команда тяги с Земли (дойдёт до Луны через +1.3 с)"
               value={commandedThrottle}
+              minThrottlePercent={craft.minThrottlePercent}
               onChange={setCommandedThrottle}
             />
           )}

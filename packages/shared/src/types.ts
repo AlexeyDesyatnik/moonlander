@@ -9,6 +9,8 @@ export interface CraftConfig {
   readonly gravityMs2: number;
   readonly softLandingMaxSpeedMs: number;
   readonly returnReserveFuelKg: number;
+  readonly minThrottlePercent: number;
+  readonly maxThrustRateNPerS: number | null;
 }
 
 export interface InitialConditions {

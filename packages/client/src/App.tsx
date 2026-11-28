@@ -1,10 +1,13 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   createInitialMissionProgression,
+  generateCraftConfig,
+  getNominalInitialConditions,
   recordCompletedAttempt,
   selectMissionStage,
   skipTrainerToEarthControl,
   type FlightOutcome,
+  type League,
   type MissionProgression,
   type MissionStage,
 } from '@moonlander/shared';
@@ -15,10 +18,30 @@ import { TrainerFlightPage } from './components/TrainerFlightPage.js';
 
 type Screen = 'home' | 'free-flight';
 
+function createFreeFlightSessionSeed(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint32Array(2);
+    crypto.getRandomValues(bytes);
+    return `free-flight-${bytes[0]!.toString(16)}-${bytes[1]!.toString(16)}`;
+  }
+  return 'free-flight-default';
+}
+
 export function App() {
   const [screen, setScreen] = useState<Screen>('home');
+  const [sessionSeed] = useState<string>(() => createFreeFlightSessionSeed());
+  const [selectedLeague, setSelectedLeague] = useState<League>('cadets');
   const [progression, setProgression] = useState<MissionProgression>(() =>
     createInitialMissionProgression(),
+  );
+
+  const craft = useMemo(
+    () => generateCraftConfig(sessionSeed, selectedLeague),
+    [sessionSeed, selectedLeague],
+  );
+  const initialConditions = useMemo(
+    () => getNominalInitialConditions(selectedLeague),
+    [selectedLeague],
   );
 
   const handleSelectStage = useCallback((stage: MissionStage) => {
@@ -41,7 +64,11 @@ export function App() {
     if (progression.currentStage === 'earth_control') {
       return (
         <EarthControlFlightPage
+          key={`earth-${selectedLeague}`}
+          craft={craft}
+          initialConditions={initialConditions}
           progression={progression}
+          onSelectLeague={setSelectedLeague}
           onSelectStage={handleSelectStage}
           onAttemptCompleted={handleEarthControlAttemptCompleted}
           onExitToHome={() => setScreen('home')}
@@ -52,7 +79,9 @@ export function App() {
     if (progression.currentStage === 'autopilot') {
       return (
         <AutopilotStagePage
+          craft={craft}
           progression={progression}
+          onSelectLeague={setSelectedLeague}
           onSelectStage={handleSelectStage}
           onExitToHome={() => setScreen('home')}
         />
@@ -61,7 +90,11 @@ export function App() {
 
     return (
       <TrainerFlightPage
+        key={`trainer-${selectedLeague}`}
+        craft={craft}
+        initialConditions={initialConditions}
         progression={progression}
+        onSelectLeague={setSelectedLeague}
         onSelectStage={handleSelectStage}
         onAttemptCompleted={handleTrainerAttemptCompleted}
         onSkipTrainer={handleSkipTrainer}
@@ -70,5 +103,11 @@ export function App() {
     );
   }
 
-  return <HomePage onStartFreeFlight={() => setScreen('free-flight')} />;
+  return (
+    <HomePage
+      craft={craft}
+      onSelectLeague={setSelectedLeague}
+      onStartFreeFlight={() => setScreen('free-flight')}
+    />
+  );
 }

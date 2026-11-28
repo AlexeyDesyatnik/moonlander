@@ -1,8 +1,19 @@
+import { LEAGUE_DESCRIPTORS, type CraftConfig, type League } from '@moonlander/shared';
+import { LeagueSelectionCards } from './LeagueSwitcher.js';
+
 interface HomePageProps {
+  readonly craft: CraftConfig;
+  readonly onSelectLeague: (league: League) => void;
   readonly onStartFreeFlight: () => void;
 }
 
-export function HomePage({ onStartFreeFlight }: HomePageProps) {
+export function HomePage({
+  craft,
+  onSelectLeague,
+  onStartFreeFlight,
+}: HomePageProps) {
+  const descriptor = LEAGUE_DESCRIPTORS[craft.league];
+
   return (
     <main className="home-page">
       <section className="home-card">
@@ -16,21 +27,39 @@ export function HomePage({ onStartFreeFlight }: HomePageProps) {
         <div className="mode-panel">
           <div className="badge-row">
             <span className="badge badge--cyan">Внеконкурсный режим</span>
-            <span className="badge">Лига: Курсанты</span>
+            <span className="badge">Лига: {descriptor.name}</span>
             <span className="badge badge--amber">
               Тренажёр → Управление с Земли → Автопилот
             </span>
           </div>
-          <h2>Свободный полёт</h2>
-          <p>
-            Пройдите последовательные Этапы миссии: начните с ручного управления Посадочным модулем
-            в Тренажёре без задержки сигнала, затем испытайте реальную задержку скорости света
-            Земля ↔ Луна (~2.6 с) на этапе «Управление с Земли» и откройте этап «Автопилот». Для
-            Мягкой посадки коснитесь поверхности со Скоростью спуска не выше 5 м/с.
-          </p>
+
+          <div>
+            <h2>Выберите соревновательную Лигу</h2>
+            <p className="league-section-hint">
+              Лигу можно свободно переключить в любой момент полёта или разработки Автопилота.
+            </p>
+          </div>
+
+          <LeagueSelectionCards
+            selectedLeague={craft.league}
+            onSelectLeague={onSelectLeague}
+          />
+
+          <div className="craft-preview-strip" aria-label="Сводка Конфигурации аппарата">
+            <span>
+              <strong>Конфигурация аппарата ({descriptor.name}):</strong> сухая масса{' '}
+              {craft.dryMassKg} кг · топливо {craft.initialFuelKg} кг (Резерв возврата{' '}
+              {craft.returnReserveFuelKg} кг) · F_max {craft.maxThrustN} Н · порог ≤{' '}
+              {craft.softLandingMaxSpeedMs} м/с
+              {craft.maxThrustRateNPerS !== null
+                ? ` · набор/сброс ±${craft.maxThrustRateNPerS} Н/с · мин. тяга ${craft.minThrottlePercent}%`
+                : ''}
+            </span>
+          </div>
+
           <div>
             <button type="button" className="btn btn--primary" onClick={onStartFreeFlight}>
-              Запустить «Свободный полёт»
+              Запустить «Свободный полёт» ({descriptor.name})
             </button>
           </div>
         </div>
