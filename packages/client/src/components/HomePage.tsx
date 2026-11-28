@@ -1,16 +1,35 @@
-import { LEAGUE_DESCRIPTORS, type CraftConfig, type League } from '@moonlander/shared';
+import {
+  LEAGUE_DESCRIPTORS,
+  type CraftConfig,
+  type League,
+  type TeamSessionPayload,
+} from '@moonlander/shared';
 import { LeagueSelectionCards } from './LeagueSwitcher.js';
+import { TeamEntryPanel } from './TeamEntryPanel.js';
+
+export interface HomeTeamInfo {
+  readonly name: string;
+  readonly sessionTitle: string;
+  readonly sessionCode: string;
+  readonly pin: string;
+}
 
 interface HomePageProps {
   readonly craft: CraftConfig;
+  readonly team: HomeTeamInfo | null;
   readonly onSelectLeague: (league: League) => void;
-  readonly onStartFreeFlight: () => void;
+  readonly onStartFlight: () => void;
+  readonly onTeamEntered: (payload: TeamSessionPayload, pin: string) => void;
+  readonly onTeamLogout: () => void;
 }
 
 export function HomePage({
   craft,
+  team,
   onSelectLeague,
-  onStartFreeFlight,
+  onStartFlight,
+  onTeamEntered,
+  onTeamLogout,
 }: HomePageProps) {
   const descriptor = LEAGUE_DESCRIPTORS[craft.league];
 
@@ -26,12 +45,36 @@ export function HomePage({
 
         <div className="mode-panel">
           <div className="badge-row">
-            <span className="badge badge--cyan">Внеконкурсный режим</span>
+            {team ? (
+              <span className="badge badge--green">Команда «{team.name}»</span>
+            ) : (
+              <span className="badge badge--cyan">Внеконкурсный режим</span>
+            )}
             <span className="badge">Лига: {descriptor.name}</span>
             <span className="badge badge--amber">
               Тренажёр → Управление с Земли → Автопилот
             </span>
           </div>
+
+          {team ? (
+            <div className="team-card" aria-label="Ваша Команда">
+              <div>
+                <div className="team-card-title">Команда «{team.name}»</div>
+                <div className="team-card-meta">
+                  Сессия урока: {team.sessionTitle} · код <code>{team.sessionCode}</code>
+                </div>
+                <div className="team-card-pin">
+                  ПИН-код для восстановления входа: <code>{team.pin}</code> — запишите его: с ним
+                  прогресс и черновики Автопилота откроются на любом компьютере класса.
+                </div>
+              </div>
+              <button type="button" className="btn btn--secondary btn--small" onClick={onTeamLogout}>
+                Выйти из Команды
+              </button>
+            </div>
+          ) : (
+            <TeamEntryPanel onEntered={onTeamEntered} />
+          )}
 
           <div>
             <h2>Выберите соревновательную Лигу</h2>
@@ -59,11 +102,18 @@ export function HomePage({
           </div>
 
           <div>
-            <button type="button" className="btn btn--primary" onClick={onStartFreeFlight}>
-              Запустить «Свободный полёт» ({descriptor.name})
+            <button type="button" className="btn btn--primary" onClick={onStartFlight}>
+              {team
+                ? `Продолжить миссию (${descriptor.name})`
+                : `Запустить «Свободный полёт» (${descriptor.name})`}
             </button>
           </div>
         </div>
+        {!team && (
+          <p className="home-footer-link">
+            <a href="/teacher">Панель учителя</a>
+          </p>
+        )}
       </section>
     </main>
   );

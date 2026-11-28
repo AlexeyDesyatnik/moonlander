@@ -32,6 +32,13 @@ interface AutopilotStagePageProps {
   readonly onSelectLeague: (league: League) => void;
   readonly onSelectStage: (stage: MissionStage) => void;
   readonly onExitToHome: () => void;
+  readonly modeLabel?: string;
+  /** Called after every local draft save so a logged-in Team can mirror it to the server. */
+  readonly onDraftSaved?: (
+    league: League,
+    program: AutopilotProgram,
+    blocklyState: BlocklyWorkspaceState,
+  ) => void;
 }
 
 const EMPTY_PROGRAM: AutopilotProgram = {
@@ -57,6 +64,8 @@ export function AutopilotStagePage({
   onSelectLeague,
   onSelectStage,
   onExitToHome,
+  modeLabel = 'Свободный полёт',
+  onDraftSaved,
 }: AutopilotStagePageProps) {
   const [initialDraft] = useState(() => loadAutopilotDraft(craft.league));
   const [editorState, setEditorState] = useState<BlocklyWorkspaceState>(
@@ -86,25 +95,27 @@ export function AutopilotStagePage({
       setExtraction(nextExtraction);
       if (isUserEdit) {
         const saved = saveAutopilotDraft(craft.league, nextExtraction.program, blocklyState);
+        onDraftSaved?.(craft.league, nextExtraction.program, blocklyState);
         setIsDraftSaved(true);
         setLastSavedAt(formatSavedTime(saved.updatedAtIso));
         setProgramRevision((rev) => rev + 1);
       }
     },
-    [craft.league],
+    [craft.league, onDraftSaved],
   );
 
   const applyProgramTemplate = useCallback(
     (template: AutopilotProgram) => {
       const nextBlocklyState = programToBlocklyState(template);
       const saved = saveAutopilotDraft(craft.league, template, nextBlocklyState);
+      onDraftSaved?.(craft.league, template, nextBlocklyState);
       setEditorState(nextBlocklyState);
       setEditorVersion((v) => v + 1);
       setIsDraftSaved(true);
       setLastSavedAt(formatSavedTime(saved.updatedAtIso));
       setProgramRevision((rev) => rev + 1);
     },
-    [craft.league],
+    [craft.league, onDraftSaved],
   );
 
   const handleResetToStarter = useCallback(
@@ -126,7 +137,7 @@ export function AutopilotStagePage({
       <header className="topbar">
         <div className="topbar-left">
           <span className="topbar-title">Moonlander</span>
-          <span className="badge badge--cyan">Свободный полёт</span>
+          <span className="badge badge--cyan">{modeLabel}</span>
           <LeagueTopbarSwitch selectedLeague={craft.league} onSelectLeague={onSelectLeague} />
           <span className="badge badge--green">Бортовой отклик: 0.0 с</span>
         </div>

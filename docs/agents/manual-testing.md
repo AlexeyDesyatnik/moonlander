@@ -24,3 +24,14 @@ Whenever you edit code while `npm start` is running:
 Run both dev servers so Vite serves updated modules via HMR without static route staleness:
 - `npm run dev:server` (API on `http://localhost:3000`)
 - `npm run dev:client` (Vite dev server with HMR)
+
+## Server environment (Lesson Sessions)
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| ORGANIZER_PASSWORD | _(unset)_ | Password for the teacher panel at /teacher. When unset, teacher login returns 503. |
+| DATABASE_PATH | data/moonlander.db (relative to the server's working directory, i.e. packages/server under 
+pm start) | SQLite file (WAL mode). *.db, *.db-wal and *.db-shm are git-ignored. |
+
+Example (PowerShell): $env:ORGANIZER_PASSWORD='teacher123'; npm start. The server uses the built-in 
+ode:sqlite module, so Node.js 22.13+ is required.

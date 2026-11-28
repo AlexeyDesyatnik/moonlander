@@ -1,8 +1,10 @@
 import {
   AUTOPILOT_PROGRAM_VERSION,
+  LEAGUES,
   validateAutopilotProgram,
   type AutopilotProgram,
   type League,
+  type TeamAutopilotDraft,
 } from '@moonlander/shared';
 import { programToBlocklyState, type BlocklyWorkspaceState } from './serializer.js';
 
@@ -137,4 +139,49 @@ export function saveAutopilotDraft(
   }
 
   return draft;
+}
+
+/** Removes every locally stored League draft (used when the active Team changes). */
+export function clearAutopilotDrafts(): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      for (const league of LEAGUES) {
+        window.localStorage.removeItem(getDraftStorageKey(league));
+      }
+    }
+  } catch {
+    // Ignore unavailable storage.
+  }
+}
+
+/**
+ * Replaces the local drafts with the Team's server-side drafts, so the constructor
+ * opens exactly what the Team saved, on this or any other computer.
+ */
+export function hydrateAutopilotDrafts(
+  drafts: Readonly<Partial<Record<League, TeamAutopilotDraft>>>,
+): void {
+  clearAutopilotDrafts();
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      for (const league of LEAGUES) {
+        const draft = drafts[league];
+        if (!draft) {
+          continue;
+        }
+        window.localStorage.setItem(
+          getDraftStorageKey(league),
+          JSON.stringify({
+            version: 1,
+            league,
+            updatedAtIso: draft.updatedAtIso,
+            program: draft.program,
+            blocklyState: draft.blocklyState,
+          }),
+        );
+      }
+    }
+  } catch {
+    // Ignore storage quota or private-mode failures
+  }
 }

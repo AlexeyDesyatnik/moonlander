@@ -1,0 +1,161 @@
+import type {
+  LessonSessionSummary,
+  SessionTeamName,
+  TeamDraftUpdate,
+  TeamJoinResponse,
+  TeamProgressUpdate,
+  TeamSessionPayload,
+} from '@moonlander/shared';
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+const NETWORK_ERROR_MESSAGE = 'Нет связи с сервером';
+
+interface RequestOptions {
+  readonly method?: 'GET' | 'POST' | 'PUT' | 'PATCH';
+  readonly token?: string;
+  readonly body?: unknown;
+  readonly keepalive?: boolean;
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (options.body !== undefined) {
+    headers['content-type'] = 'application/json';
+  }
+  if (options.token) {
+    headers.authorization = `Bearer ${options.token}`;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method: options.method ?? 'GET',
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      keepalive: options.keepalive,
+    });
+  } catch {
+    throw new ApiError(0, NETWORK_ERROR_MESSAGE);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    // Non-JSON body (e.g. a proxy error page): fall through to a generic message.
+  }
+
+  if (!response.ok) {
+    const message =
+      typeof payload === 'object' && payload !== null && 'error' in payload
+        ? String((payload as { error: unknown }).error)
+        : `Ошибка сервера (${response.status})`;
+    throw new ApiError(response.status, message);
+  }
+  return payload as T;
+}
+
+// ---- teacher panel ---------------------------------------------------------------------------
+
+export async function teacherLogin(password: string): Promise<string> {
+  const result = await request<{ token: string }>('/api/teacher/login', {
+    method: 'POST',
+    body: { password },
+  });
+  return result.token;
+}
+
+export async function listLessonSessions(token: string): Promise<LessonSessionSummary[]> {
+  const result = await request<{ sessions: LessonSessionSummary[] }>('/api/teacher/sessions', {
+    token,
+  });
+  return result.sessions;
+}
+
+export function createLessonSession(token: string, title: string): Promise<LessonSessionSummary> {
+  return request<LessonSessionSummary>('/api/teacher/sessions', {
+    method: 'POST',
+    token,
+    body: { title },
+  });
+}
+
+export function setLessonSessionActive(
+  token: string,
+  sessionId: number,
+  active: boolean,
+): Promise<LessonSessionSummary> {
+  return request<LessonSessionSummary>(`/api/teacher/sessions/${sessionId}`, {
+    method: 'PATCH',
+    token,
+    body: { active },
+  });
+}
+
+// ---- team entry and recovery -----------------------------------------------------------------
+
+export function joinTeam(sessionCode: string, teamName: string): Promise<TeamJoinResponse> {
+  return request<TeamJoinResponse>('/api/teams/join', {
+    method: 'POST',
+    body: { sessionCode, teamName },
+  });
+}
+
+export async function listSessionTeams(sessionCode: string): Promise<SessionTeamName[]> {
+  const result = await request<{ teams: SessionTeamName[] }>(
+    `/api/lesson-sessions/${encodeURIComponent(sessionCode.trim())}/teams`,
+  );
+  return result.teams;
+}
+
+export function recoverTeam(
+  sessionCode: string,
+  teamId: number,
+  pin: string,
+): Promise<TeamSessionPayload> {
+  return request<TeamSessionPayload>('/api/teams/recover', {
+    method: 'POST',
+    body: { sessionCode, teamId, pin },
+  });
+}
+
+// ---- authenticated team endpoints ------------------------------------------------------------
+
+export function fetchTeamSession(token: string): Promise<TeamSessionPayload> {
+  return request<TeamSessionPayload>('/api/team/session', { token });
+}
+
+export function putTeamProgress(
+  token: string,
+  update: TeamProgressUpdate,
+  keepalive = false,
+): Promise<void> {
+  return request<void>('/api/team/progress', { method: 'PUT', token, body: update, keepalive });
+}
+
+export function putTeamDraft(
+  token: string,
+  league: string,
+  update: TeamDraftUpdate,
+  keepalive = false,
+): Promise<{ updatedAtIso: string }> {
+  return request<{ updatedAtIso: string }>(`/api/team/drafts/${league}`, {
+    method: 'PUT',
+    token,
+    body: update,
+    keepalive,
+  });
+}

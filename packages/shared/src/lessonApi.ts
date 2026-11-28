@@ -1,0 +1,62 @@
+import type { AutopilotProgram } from './autopilot.js';
+import type { CraftConfig, League, MissionProgression } from './types.js';
+
+/** Alphabet of Lesson Session codes: no 0/O, 1/I/L so a code is read out loud unambiguously. */
+export const LESSON_SESSION_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const LESSON_SESSION_CODE_LENGTH = 6;
+export const TEAM_PIN_LENGTH = 4;
+export const TEAM_NAME_MAX_LENGTH = 40;
+export const LESSON_SESSION_TITLE_MAX_LENGTH = 80;
+
+export interface LessonSessionSummary {
+  readonly id: number;
+  readonly code: string;
+  readonly title: string;
+  readonly active: boolean;
+  readonly createdAtIso: string;
+  readonly teamCount: number;
+}
+
+/** Opaque serialized Blockly workspace; the server stores it as-is. */
+export type StoredBlocklyState = Readonly<Record<string, unknown>>;
+
+export interface TeamAutopilotDraft {
+  readonly updatedAtIso: string;
+  readonly program: AutopilotProgram;
+  readonly blocklyState: StoredBlocklyState;
+}
+
+export interface TeamStateSnapshot {
+  readonly progression: MissionProgression;
+  readonly selectedLeague: League;
+  readonly drafts: Readonly<Partial<Record<League, TeamAutopilotDraft>>>;
+}
+
+export interface TeamSessionPayload {
+  readonly token: string;
+  readonly team: { readonly id: number; readonly name: string };
+  readonly session: { readonly code: string; readonly title: string };
+  /** Server-pinned individual Craft Configuration for every League. */
+  readonly crafts: Readonly<Record<League, CraftConfig>>;
+  readonly state: TeamStateSnapshot;
+}
+
+export interface TeamJoinResponse extends TeamSessionPayload {
+  /** 4-digit recovery PIN, shown to the team exactly once at entry. */
+  readonly pin: string;
+}
+
+export interface TeamProgressUpdate {
+  readonly progression: MissionProgression;
+  readonly selectedLeague: League;
+}
+
+export interface TeamDraftUpdate {
+  readonly program: AutopilotProgram;
+  readonly blocklyState: StoredBlocklyState;
+}
+
+export interface SessionTeamName {
+  readonly id: number;
+  readonly name: string;
+}

@@ -37,6 +37,7 @@ interface TrainerFlightPageProps {
   readonly onAttemptCompleted: (outcome: FlightOutcome) => void;
   readonly onSkipTrainer: () => void;
   readonly onExitToHome: () => void;
+  readonly modeLabel?: string;
 }
 
 function toTelemetryPoint(state: FlightState): TelemetryPoint {
@@ -57,6 +58,7 @@ export function TrainerFlightPage({
   onAttemptCompleted,
   onSkipTrainer,
   onExitToHome,
+  modeLabel = 'Свободный полёт',
 }: TrainerFlightPageProps) {
   const [flightState, setFlightState] = useState<FlightState>(() =>
     createInitialFlightState(craft, initialConditions),
@@ -186,7 +188,7 @@ export function TrainerFlightPage({
       <header className="topbar">
         <div className="topbar-left">
           <span className="topbar-title">Moonlander</span>
-          <span className="badge badge--cyan">Свободный полёт</span>
+          <span className="badge badge--cyan">{modeLabel}</span>
           <LeagueTopbarSwitch selectedLeague={craft.league} onSelectLeague={onSelectLeague} />
           <span className="badge">Попытка #{attemptNumber}</span>
         </div>

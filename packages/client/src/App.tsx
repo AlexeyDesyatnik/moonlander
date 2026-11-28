@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createInitialMissionProgression,
   generateCraftConfig,
@@ -6,17 +6,45 @@ import {
   recordCompletedAttempt,
   selectMissionStage,
   skipTrainerToEarthControl,
+  type AutopilotProgram,
+  type CraftConfig,
   type FlightOutcome,
   type League,
   type MissionProgression,
   type MissionStage,
+  type TeamSessionPayload,
 } from '@moonlander/shared';
+import { ApiError, fetchTeamSession } from './api/lessonApi.js';
+import { TeamSyncClient, type SyncStatus } from './api/teamSync.js';
+import {
+  clearStoredTeamSession,
+  loadStoredTeamSession,
+  storeTeamSession,
+} from './api/teamSessionStorage.js';
+import { clearAutopilotDrafts, hydrateAutopilotDrafts } from './autopilot/draftStorage.js';
+import type { BlocklyWorkspaceState } from './autopilot/serializer.js';
 import { AutopilotStagePage } from './components/AutopilotStagePage.js';
 import { EarthControlFlightPage } from './components/EarthControlFlightPage.js';
 import { HomePage } from './components/HomePage.js';
+import { TeacherPage } from './components/TeacherPage.js';
 import { TrainerFlightPage } from './components/TrainerFlightPage.js';
 
-type Screen = 'home' | 'free-flight';
+type Screen = 'home' | 'flight';
+type RestoreState = 'idle' | 'loading' | 'failed';
+
+interface ActiveTeam {
+  readonly name: string;
+  readonly pin: string;
+  readonly sessionCode: string;
+  readonly sessionTitle: string;
+  readonly crafts: Readonly<Record<League, CraftConfig>>;
+}
+
+const SYNC_STATUS_LABELS: Readonly<Record<SyncStatus, string>> = {
+  saved: 'прогресс сохранён',
+  saving: 'сохраняем…',
+  offline: 'нет связи с сервером, повторяем…',
+};
 
 function createFreeFlightSessionSeed(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
@@ -28,20 +56,129 @@ function createFreeFlightSessionSeed(): string {
 }
 
 export function App() {
+  if (window.location.pathname.replace(/\/+$/, '') === '/teacher') {
+    return <TeacherPage />;
+  }
+  return <MissionApp />;
+}
+
+function MissionApp() {
   const [screen, setScreen] = useState<Screen>('home');
   const [sessionSeed] = useState<string>(() => createFreeFlightSessionSeed());
   const [selectedLeague, setSelectedLeague] = useState<League>('cadets');
   const [progression, setProgression] = useState<MissionProgression>(() =>
     createInitialMissionProgression(),
   );
+  const [team, setTeam] = useState<ActiveTeam | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('saved');
+  const [restoreState, setRestoreState] = useState<RestoreState>(() =>
+    loadStoredTeamSession() ? 'loading' : 'idle',
+  );
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const syncRef = useRef<TeamSyncClient | null>(null);
 
   const craft = useMemo(
-    () => generateCraftConfig(sessionSeed, selectedLeague),
-    [sessionSeed, selectedLeague],
+    () => team?.crafts[selectedLeague] ?? generateCraftConfig(sessionSeed, selectedLeague),
+    [team, sessionSeed, selectedLeague],
   );
   const initialConditions = useMemo(
     () => getNominalInitialConditions(selectedLeague),
     [selectedLeague],
+  );
+
+  const leaveTeam = useCallback(async (flushPending: boolean) => {
+    const sync = syncRef.current;
+    syncRef.current = null;
+    if (sync) {
+      if (flushPending) {
+        await sync.flush().catch(() => undefined);
+      }
+      sync.dispose();
+    }
+    clearStoredTeamSession();
+    clearAutopilotDrafts();
+    setTeam(null);
+    setProgression(createInitialMissionProgression());
+    setSelectedLeague('cadets');
+    setScreen('home');
+    setRestoreState('idle');
+  }, []);
+
+  const enterTeam = useCallback(
+    (payload: TeamSessionPayload, pin: string) => {
+      syncRef.current?.dispose();
+      hydrateAutopilotDrafts(payload.state.drafts);
+      storeTeamSession({ token: payload.token, pin });
+      syncRef.current = new TeamSyncClient(
+        payload.token,
+        payload.state,
+        setSyncStatus,
+        () => void leaveTeam(false),
+      );
+      setSyncStatus('saved');
+      setProgression(payload.state.progression);
+      setSelectedLeague(payload.state.selectedLeague);
+      setTeam({
+        name: payload.team.name,
+        pin,
+        sessionCode: payload.session.code,
+        sessionTitle: payload.session.title,
+        crafts: payload.crafts,
+      });
+      setRestoreState('idle');
+    },
+    [leaveTeam],
+  );
+
+  // Resume the Team's session after a page reload / lost tab.
+  useEffect(() => {
+    const stored = loadStoredTeamSession();
+    if (!stored) {
+      return;
+    }
+    let cancelled = false;
+    setRestoreState('loading');
+    fetchTeamSession(stored.token)
+      .then((payload) => {
+        if (!cancelled) {
+          enterTeam(payload, stored.pin);
+        }
+      })
+      .catch((error: unknown) => {
+        if (cancelled) {
+          return;
+        }
+        if (error instanceof ApiError && error.status === 401) {
+          clearStoredTeamSession();
+          setRestoreState('idle');
+        } else {
+          setRestoreState('failed');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [enterTeam, restoreAttempt]);
+
+  // Autosave mission progress and the selected League.
+  useEffect(() => {
+    syncRef.current?.queueProgress({ progression, selectedLeague });
+  }, [progression, selectedLeague, team]);
+
+  // Do not lose the last edits when the tab is closed.
+  useEffect(() => {
+    const handlePageHide = () => {
+      void syncRef.current?.flush(true);
+    };
+    window.addEventListener('pagehide', handlePageHide);
+    return () => window.removeEventListener('pagehide', handlePageHide);
+  }, []);
+
+  const handleDraftSaved = useCallback(
+    (league: League, program: AutopilotProgram, blocklyState: BlocklyWorkspaceState) => {
+      syncRef.current?.queueDraft(league, { program, blocklyState });
+    },
+    [],
   );
 
   const handleSelectStage = useCallback((stage: MissionStage) => {
@@ -60,55 +197,126 @@ export function App() {
     setProgression((prev) => skipTrainerToEarthControl(prev));
   }, []);
 
-  if (screen === 'free-flight') {
+  if (restoreState !== 'idle') {
+    return (
+      <main className="home-page">
+        <section className="home-card">
+          <h1 className="home-title">Moonlander</h1>
+          {restoreState === 'loading' ? (
+            <p className="home-subtitle">Восстанавливаем сеанс Команды…</p>
+          ) : (
+            <>
+              <p className="home-subtitle">
+                Нет связи с сервером. Прогресс Команды сохранён, попробуйте ещё раз.
+              </p>
+              <div className="badge-row">
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={() => setRestoreAttempt((n) => n + 1)}
+                >
+                  Повторить
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  onClick={() => void leaveTeam(false)}
+                >
+                  Выйти из Команды
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      </main>
+    );
+  }
+
+  const modeLabel = team ? `Команда «${team.name}»` : undefined;
+  const statusPill = team && screen === 'flight' && (
+    <div
+      className={`team-status-pill team-status-pill--${syncStatus}`}
+      role="status"
+      title={`Сессия урока «${team.sessionTitle}» · ПИН-код: ${team.pin}`}
+    >
+      {team.name} · {SYNC_STATUS_LABELS[syncStatus]}
+    </div>
+  );
+
+  if (screen === 'flight') {
     if (progression.currentStage === 'earth_control') {
       return (
-        <EarthControlFlightPage
-          key={`earth-${selectedLeague}`}
-          craft={craft}
-          initialConditions={initialConditions}
-          progression={progression}
-          onSelectLeague={setSelectedLeague}
-          onSelectStage={handleSelectStage}
-          onAttemptCompleted={handleEarthControlAttemptCompleted}
-          onExitToHome={() => setScreen('home')}
-        />
+        <>
+          <EarthControlFlightPage
+            key={`earth-${selectedLeague}`}
+            craft={craft}
+            initialConditions={initialConditions}
+            progression={progression}
+            modeLabel={modeLabel}
+            onSelectLeague={setSelectedLeague}
+            onSelectStage={handleSelectStage}
+            onAttemptCompleted={handleEarthControlAttemptCompleted}
+            onExitToHome={() => setScreen('home')}
+          />
+          {statusPill}
+        </>
       );
     }
 
     if (progression.currentStage === 'autopilot') {
       return (
-        <AutopilotStagePage
-          key={`autopilot-${selectedLeague}`}
-          craft={craft}
-          progression={progression}
-          onSelectLeague={setSelectedLeague}
-          onSelectStage={handleSelectStage}
-          onExitToHome={() => setScreen('home')}
-        />
+        <>
+          <AutopilotStagePage
+            key={`autopilot-${selectedLeague}`}
+            craft={craft}
+            progression={progression}
+            modeLabel={modeLabel}
+            onSelectLeague={setSelectedLeague}
+            onSelectStage={handleSelectStage}
+            onDraftSaved={handleDraftSaved}
+            onExitToHome={() => setScreen('home')}
+          />
+          {statusPill}
+        </>
       );
     }
 
     return (
-      <TrainerFlightPage
-        key={`trainer-${selectedLeague}`}
-        craft={craft}
-        initialConditions={initialConditions}
-        progression={progression}
-        onSelectLeague={setSelectedLeague}
-        onSelectStage={handleSelectStage}
-        onAttemptCompleted={handleTrainerAttemptCompleted}
-        onSkipTrainer={handleSkipTrainer}
-        onExitToHome={() => setScreen('home')}
-      />
+      <>
+        <TrainerFlightPage
+          key={`trainer-${selectedLeague}`}
+          craft={craft}
+          initialConditions={initialConditions}
+          progression={progression}
+          modeLabel={modeLabel}
+          onSelectLeague={setSelectedLeague}
+          onSelectStage={handleSelectStage}
+          onAttemptCompleted={handleTrainerAttemptCompleted}
+          onSkipTrainer={handleSkipTrainer}
+          onExitToHome={() => setScreen('home')}
+        />
+        {statusPill}
+      </>
     );
   }
 
   return (
     <HomePage
       craft={craft}
+      team={
+        team
+          ? {
+              name: team.name,
+              sessionTitle: team.sessionTitle,
+              sessionCode: team.sessionCode,
+              pin: team.pin,
+            }
+          : null
+      }
       onSelectLeague={setSelectedLeague}
-      onStartFreeFlight={() => setScreen('free-flight')}
+      onStartFlight={() => setScreen('flight')}
+      onTeamEntered={enterTeam}
+      onTeamLogout={() => void leaveTeam(true)}
     />
   );
 }

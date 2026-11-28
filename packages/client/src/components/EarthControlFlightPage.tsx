@@ -38,6 +38,7 @@ interface EarthControlFlightPageProps {
   readonly onSelectStage: (stage: MissionStage) => void;
   readonly onAttemptCompleted: (outcome: FlightOutcome) => void;
   readonly onExitToHome: () => void;
+  readonly modeLabel?: string;
 }
 
 function findFirstTrueEndIndex(earthFlight: EarthControlFlightState): number {
@@ -55,6 +56,7 @@ export function EarthControlFlightPage({
   onSelectStage,
   onAttemptCompleted,
   onExitToHome,
+  modeLabel = 'Свободный полёт',
 }: EarthControlFlightPageProps) {
   const [earthFlight, setEarthFlight] = useState<EarthControlFlightState>(() =>
     createEarthControlFlight(craft, initialConditions),
@@ -259,7 +261,7 @@ export function EarthControlFlightPage({
       <header className="topbar">
         <div className="topbar-left">
           <span className="topbar-title">Moonlander</span>
-          <span className="badge badge--cyan">Свободный полёт</span>
+          <span className="badge badge--cyan">{modeLabel}</span>
           <LeagueTopbarSwitch selectedLeague={craft.league} onSelectLeague={onSelectLeague} />
           <span className="badge">Попытка #{attemptNumber}</span>
         </div>
