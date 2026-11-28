@@ -10,3 +10,4 @@ export * from './autopilot.js';
 export * from './provingGround.js';
 export * from './testSeries.js';
 export * from './lessonApi.js';
+export * from './time.js';

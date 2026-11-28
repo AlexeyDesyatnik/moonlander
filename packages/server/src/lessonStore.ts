@@ -6,6 +6,7 @@ import {
   LESSON_SESSION_TITLE_MAX_LENGTH,
   TEAM_NAME_MAX_LENGTH,
   TEAM_PIN_LENGTH,
+  compareLeagueRecords,
   computeElapsedTimeS,
   createInitialMissionProgression,
   evaluateTestSeries,
@@ -15,11 +16,18 @@ import {
   validateAutopilotProgram,
   type AutopilotProgram,
   type CraftConfig,
+  type LeaderboardEntry,
   type League,
+  type LeagueLeaderboards,
   type LessonSessionSummary,
   type MissionProgression,
   type MissionStage,
+  type SessionLeaderboardResponse,
   type SessionTeamName,
+  type TeacherLastSubmission,
+  type TeacherSessionDetail,
+  type TeacherTeamModerationUpdate,
+  type TeacherTeamSummary,
   type TeamAutopilotDraft,
   type TeamJoinResponse,
   type TeamLeagueBestResult,
@@ -27,8 +35,10 @@ import {
   type TeamStateSnapshot,
   type TeamTestSeriesSubmissionResponse,
   type VictoryRank,
+  type WeekLeaderboardResponse,
 } from '@moonlander/shared';
 import type { Database } from './db.js';
+import { formatLeaderboardCsv } from './csv.js';
 import { secretsMatch } from './secrets.js';
 
 export class LessonError extends Error {
@@ -68,6 +78,7 @@ interface TeamRow {
   pin: string;
   selected_league: string;
   progression_json: string;
+  hidden: number;
   failed_pin_attempts: number;
   locked_until_ms: number;
   created_at: string;
@@ -337,11 +348,11 @@ export class LessonStore {
 
   // ---- teams -------------------------------------------------------------------------------
 
-  /** Names of the Teams in a Lesson Session, for picking one on the recovery screen. */
+  /** Names of the visible Teams in a Lesson Session, for picking one on the recovery screen. */
   listTeamNames(rawCode: string): SessionTeamName[] {
     const session = this.findSessionByCode(rawCode);
     const rows = this.db
-      .prepare('SELECT id, name FROM teams WHERE session_id = ? ORDER BY name_key')
+      .prepare('SELECT id, name FROM teams WHERE session_id = ? AND hidden = 0 ORDER BY name_key')
       .all(session.id) as unknown as Array<{ id: number; name: string }>;
     return rows.map((row) => ({ id: row.id, name: row.name }));
   }
@@ -602,6 +613,353 @@ export class LessonStore {
         submissionsCount,
         isNewBest,
         bestResult,
+      };
+    });
+  }
+
+  // ---- leaderboards ------------------------------------------------------------------------
+
+  getSessionLeaderboard(rawCode: string): SessionLeaderboardResponse {
+    const sessionRow = this.findSessionByCode(rawCode);
+    const visibleCountRow = this.db
+      .prepare('SELECT COUNT(*) AS cnt FROM teams WHERE session_id = ? AND hidden = 0')
+      .get(sessionRow.id) as { cnt: number };
+    const session: LessonSessionSummary = {
+      ...toSummary(sessionRow),
+      teamCount: visibleCountRow.cnt,
+    };
+    return {
+      session,
+      generatedAtIso: new Date(this.now()).toISOString(),
+      leagues: this.queryLeaderboards(sessionRow.id),
+    };
+  }
+
+  getWeekLeaderboard(): WeekLeaderboardResponse {
+    const countRow = this.db.prepare('SELECT COUNT(*) AS cnt FROM lesson_sessions').get() as {
+      cnt: number;
+    };
+    return {
+      generatedAtIso: new Date(this.now()).toISOString(),
+      sessionCount: countRow.cnt,
+      leagues: this.queryLeaderboards(),
+    };
+  }
+
+  private queryLeaderboards(sessionId?: number): LeagueLeaderboards {
+    interface LeaderboardRow {
+      team_id: number;
+      team_name: string;
+      session_code: string;
+      session_title: string;
+      league: string;
+      best_victory_rank: string;
+      best_efficiency_percent: number;
+      best_total_fuel_burned_kg: number;
+      best_avg_remaining_fuel_kg: number;
+      best_elapsed_time_s: number;
+      best_submitted_at: string;
+    }
+
+    const baseQuery = `
+      SELECT t.id AS team_id,
+             t.name AS team_name,
+             s.code AS session_code,
+             s.title AS session_title,
+             tl.league AS league,
+             tl.best_victory_rank,
+             tl.best_efficiency_percent,
+             tl.best_total_fuel_burned_kg,
+             tl.best_avg_remaining_fuel_kg,
+             tl.best_elapsed_time_s,
+             tl.best_submitted_at
+      FROM team_leagues tl
+      JOIN teams t ON t.id = tl.team_id
+      JOIN lesson_sessions s ON s.id = t.session_id
+      WHERE t.hidden = 0
+        AND tl.best_victory_rank IS NOT NULL
+        AND tl.best_efficiency_percent IS NOT NULL
+        AND tl.best_total_fuel_burned_kg IS NOT NULL
+        AND tl.best_avg_remaining_fuel_kg IS NOT NULL
+        AND tl.best_elapsed_time_s IS NOT NULL
+        AND tl.best_submitted_at IS NOT NULL
+        ${sessionId !== undefined ? 'AND t.session_id = ?' : ''}
+    `;
+
+    const rows = (
+      sessionId !== undefined
+        ? this.db.prepare(baseQuery).all(sessionId)
+        : this.db.prepare(baseQuery).all()
+    ) as unknown as LeaderboardRow[];
+
+    const byLeague: Record<League, Omit<LeaderboardEntry, 'place'>[]> = {
+      cadets: [],
+      engineers: [],
+      testers: [],
+    };
+
+    for (const row of rows) {
+      if (!isLeague(row.league) || !isVictoryRank(row.best_victory_rank)) {
+        continue;
+      }
+      byLeague[row.league].push({
+        teamId: row.team_id,
+        teamName: row.team_name,
+        sessionCode: row.session_code,
+        sessionTitle: row.session_title,
+        league: row.league,
+        victoryRank: row.best_victory_rank,
+        efficiencyPercent: row.best_efficiency_percent,
+        totalFuelBurnedKg: row.best_total_fuel_burned_kg,
+        averageRemainingFuelKg: row.best_avg_remaining_fuel_kg,
+        elapsedTimeS: row.best_elapsed_time_s,
+        submittedAtIso: row.best_submitted_at,
+      });
+    }
+
+    const result: Record<League, LeaderboardEntry[]> = {
+      cadets: [],
+      engineers: [],
+      testers: [],
+    };
+    for (const league of LEAGUES) {
+      const sorted = byLeague[league].sort(
+        (a, b) =>
+          compareLeagueRecords(a, b) ||
+          a.submittedAtIso.localeCompare(b.submittedAtIso) ||
+          a.teamId - b.teamId,
+      );
+      result[league] = sorted.map((entry, idx) => ({
+        place: idx + 1,
+        ...entry,
+      }));
+    }
+    return result;
+  }
+
+  // ---- teacher monitoring & moderation -----------------------------------------------------
+
+  getTeacherSessionDetail(sessionId: number): TeacherSessionDetail {
+    const session = this.getSessionSummary(sessionId);
+    return {
+      session,
+      teams: this.buildTeacherTeamSummaries(sessionId),
+    };
+  }
+
+  exportSessionCsv(sessionId: number): { readonly filename: string; readonly csv: string } {
+    const session = this.getSessionSummary(sessionId);
+    return {
+      filename: `moonlander-session-${session.code}.csv`,
+      csv: formatLeaderboardCsv(this.queryLeaderboards(session.id)),
+    };
+  }
+
+  exportWeekCsv(): { readonly filename: string; readonly csv: string } {
+    return {
+      filename: 'moonlander-week.csv',
+      csv: formatLeaderboardCsv(this.queryLeaderboards()),
+    };
+  }
+
+  moderateTeam(teamId: number, rawUpdate: unknown): TeacherTeamSummary {
+    if (!isPlainObject(rawUpdate)) {
+      throw new LessonError(400, 'Ожидается JSON-объект');
+    }
+    const update = rawUpdate as TeacherTeamModerationUpdate;
+    const hasName = update.name !== undefined;
+    const hasHidden = update.hidden !== undefined;
+    if (!hasName && !hasHidden) {
+      throw new LessonError(400, 'Укажите новое название или видимость Команды');
+    }
+
+    let nextName: string | undefined;
+    if (hasName) {
+      if (typeof update.name !== 'string') {
+        throw new LessonError(400, 'Название Команды должно быть строкой');
+      }
+      nextName = normalizeTeamName(update.name);
+      if (nextName.length === 0) {
+        throw new LessonError(400, 'Укажите название Команды');
+      }
+      if (nextName.length > TEAM_NAME_MAX_LENGTH) {
+        throw new LessonError(400, 'Название Команды слишком длинное');
+      }
+    }
+
+    if (hasHidden && typeof update.hidden !== 'boolean') {
+      throw new LessonError(400, 'Поле «hidden» должно быть типа boolean');
+    }
+
+    return this.transaction(() => {
+      const team = this.db
+        .prepare('SELECT id, session_id FROM teams WHERE id = ?')
+        .get(teamId) as { id: number; session_id: number } | undefined;
+      if (!team) {
+        throw new LessonError(404, 'Команда не найдена');
+      }
+
+      if (nextName !== undefined) {
+        const nameKey = nextName.toLowerCase();
+        const conflict = this.db
+          .prepare('SELECT 1 FROM teams WHERE session_id = ? AND name_key = ? AND id != ?')
+          .get(team.session_id, nameKey, team.id);
+        if (conflict) {
+          throw new LessonError(409, 'Команда с таким названием уже есть в этой Сессии урока');
+        }
+        this.db
+          .prepare('UPDATE teams SET name = ?, name_key = ? WHERE id = ?')
+          .run(nextName, nameKey, team.id);
+      }
+
+      if (hasHidden) {
+        this.db
+          .prepare('UPDATE teams SET hidden = ? WHERE id = ?')
+          .run(update.hidden ? 1 : 0, team.id);
+      }
+
+      return this.buildTeacherTeamSummaries(team.session_id, team.id)[0]!;
+    });
+  }
+
+  private buildTeacherTeamSummaries(sessionId: number, onlyTeamId?: number): TeacherTeamSummary[] {
+    interface TeacherLeagueRow extends TeamLeagueRow {
+      team_id: number;
+    }
+    interface LastSubmissionRow {
+      team_id: number;
+      league: string;
+      submitted_at: string;
+      passed: number;
+      victory_rank: string | null;
+      efficiency_percent: number | null;
+      failed_scenario_number: number | null;
+    }
+
+    const teamRows = (
+      onlyTeamId !== undefined
+        ? this.db
+            .prepare('SELECT * FROM teams WHERE session_id = ? AND id = ?')
+            .all(sessionId, onlyTeamId)
+        : this.db
+            .prepare('SELECT * FROM teams WHERE session_id = ? ORDER BY id ASC')
+            .all(sessionId)
+    ) as unknown as TeamRow[];
+
+    if (teamRows.length === 0) {
+      return [];
+    }
+
+    const leagueRows = (
+      onlyTeamId !== undefined
+        ? this.db
+            .prepare(
+              `SELECT team_id, league, submissions_count,
+                      best_victory_rank, best_efficiency_percent, best_avg_remaining_fuel_kg,
+                      best_total_fuel_burned_kg, best_elapsed_time_s, best_submitted_at
+               FROM team_leagues WHERE team_id = ?`,
+            )
+            .all(onlyTeamId)
+        : this.db
+            .prepare(
+              `SELECT tl.team_id, tl.league, tl.submissions_count,
+                      tl.best_victory_rank, tl.best_efficiency_percent, tl.best_avg_remaining_fuel_kg,
+                      tl.best_total_fuel_burned_kg, tl.best_elapsed_time_s, tl.best_submitted_at
+               FROM team_leagues tl
+               JOIN teams t ON t.id = tl.team_id
+               WHERE t.session_id = ?`,
+            )
+            .all(sessionId)
+    ) as unknown as TeacherLeagueRow[];
+
+    const submissionRows = (
+      onlyTeamId !== undefined
+        ? this.db
+            .prepare(
+              `SELECT sa.team_id, sa.league, sa.submitted_at, sa.passed,
+                      sa.victory_rank, sa.efficiency_percent, sa.failed_scenario_number
+               FROM submission_attempts sa
+               WHERE sa.team_id = ?
+                 AND sa.id = (
+                   SELECT MAX(sa2.id) FROM submission_attempts sa2 WHERE sa2.team_id = sa.team_id
+                 )`,
+            )
+            .all(onlyTeamId)
+        : this.db
+            .prepare(
+              `SELECT sa.team_id, sa.league, sa.submitted_at, sa.passed,
+                      sa.victory_rank, sa.efficiency_percent, sa.failed_scenario_number
+               FROM submission_attempts sa
+               JOIN teams t ON t.id = sa.team_id
+               WHERE t.session_id = ?
+                 AND sa.id = (
+                   SELECT MAX(sa2.id) FROM submission_attempts sa2 WHERE sa2.team_id = sa.team_id
+                 )`,
+            )
+            .all(sessionId)
+    ) as unknown as LastSubmissionRow[];
+
+    const leaguesByTeam = new Map<number, TeacherLeagueRow[]>();
+    for (const row of leagueRows) {
+      const list = leaguesByTeam.get(row.team_id) ?? [];
+      list.push(row);
+      leaguesByTeam.set(row.team_id, list);
+    }
+
+    const lastSubByTeam = new Map<number, TeacherLastSubmission>();
+    for (const row of submissionRows) {
+      if (!isLeague(row.league)) {
+        continue;
+      }
+      lastSubByTeam.set(row.team_id, {
+        league: row.league,
+        submittedAtIso: row.submitted_at,
+        passed: row.passed === 1,
+        victoryRank: isVictoryRank(row.victory_rank) ? row.victory_rank : null,
+        efficiencyPercent: row.efficiency_percent,
+        failedScenarioNumber: row.failed_scenario_number,
+      });
+    }
+
+    return teamRows.map((team) => {
+      const progression = JSON.parse(team.progression_json) as MissionProgression;
+      const submissionsByLeague: Record<League, number> = {
+        cadets: 0,
+        engineers: 0,
+        testers: 0,
+      };
+      const bestResults: Partial<Record<League, TeamLeagueBestResult>> = {};
+      for (const lr of leaguesByTeam.get(team.id) ?? []) {
+        if (!isLeague(lr.league)) {
+          continue;
+        }
+        submissionsByLeague[lr.league] = lr.submissions_count;
+        const best = rowToBestResult(lr);
+        if (best) {
+          bestResults[lr.league] = best;
+        }
+      }
+      const totalSubmissions =
+        submissionsByLeague.cadets + submissionsByLeague.engineers + submissionsByLeague.testers;
+      const totalAttempts =
+        progression.trainerAttempts + progression.earthControlAttempts + totalSubmissions;
+
+      return {
+        id: team.id,
+        name: team.name,
+        pin: team.pin,
+        hidden: team.hidden === 1,
+        createdAtIso: team.created_at,
+        selectedLeague: isLeague(team.selected_league) ? team.selected_league : 'cadets',
+        currentStage: progression.currentStage,
+        unlockedStages: progression.unlockedStages,
+        trainerAttempts: progression.trainerAttempts,
+        earthControlAttempts: progression.earthControlAttempts,
+        submissionsByLeague,
+        totalSubmissions,
+        totalAttempts,
+        bestResults,
+        lastSubmission: lastSubByTeam.get(team.id) ?? null,
       };
     });
   }

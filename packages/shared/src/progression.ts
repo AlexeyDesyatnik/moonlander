@@ -4,6 +4,12 @@ import {
 } from './constants.js';
 import type { FlightOutcome, MissionProgression, MissionStage } from './types.js';
 
+export const MISSION_STAGE_LABELS: Readonly<Record<MissionStage, string>> = {
+  trainer: 'Тренажёр',
+  earth_control: 'Управление с Земли',
+  autopilot: 'Автопилот',
+};
+
 const STAGE_ORDER: readonly MissionStage[] = ['trainer', 'earth_control', 'autopilot'];
 
 function withUnlockedStage(

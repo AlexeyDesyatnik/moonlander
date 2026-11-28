@@ -2,12 +2,17 @@ import type {
   AutopilotProgram,
   League,
   LessonSessionSummary,
+  SessionLeaderboardResponse,
   SessionTeamName,
+  TeacherSessionDetail,
+  TeacherTeamModerationUpdate,
+  TeacherTeamSummary,
   TeamDraftUpdate,
   TeamJoinResponse,
   TeamProgressUpdate,
   TeamSessionPayload,
   TeamTestSeriesSubmissionResponse,
+  WeekLeaderboardResponse,
 } from '@moonlander/shared';
 
 export class ApiError extends Error {
@@ -173,4 +178,90 @@ export function submitTeamTestSeries(
     token,
     body: { program },
   });
+}
+
+// ---- public leaderboards & teacher monitoring / moderation / CSV -----------------------------
+
+export function fetchSessionLeaderboard(sessionCode: string): Promise<SessionLeaderboardResponse> {
+  return request<SessionLeaderboardResponse>(
+    `/api/leaderboards/sessions/${encodeURIComponent(sessionCode.trim())}`,
+  );
+}
+
+export function fetchWeekLeaderboard(): Promise<WeekLeaderboardResponse> {
+  return request<WeekLeaderboardResponse>('/api/leaderboards/week');
+}
+
+export function fetchTeacherSessionDetail(
+  token: string,
+  sessionId: number,
+): Promise<TeacherSessionDetail> {
+  return request<TeacherSessionDetail>(`/api/teacher/sessions/${sessionId}`, { token });
+}
+
+export function moderateTeacherTeam(
+  token: string,
+  teamId: number,
+  update: TeacherTeamModerationUpdate,
+): Promise<TeacherTeamSummary> {
+  return request<TeacherTeamSummary>(`/api/teacher/teams/${teamId}`, {
+    method: 'PATCH',
+    token,
+    body: update,
+  });
+}
+
+async function downloadAuthenticatedCsv(
+  path: string,
+  token: string,
+  filename: string,
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method: 'GET',
+      headers: { authorization: `Bearer ${token}` },
+    });
+  } catch {
+    throw new ApiError(0, NETWORK_ERROR_MESSAGE);
+  }
+
+  if (!response.ok) {
+    let message = `Ошибка сервера (${response.status})`;
+    try {
+      const payload: unknown = await response.json();
+      if (typeof payload === 'object' && payload !== null && 'error' in payload) {
+        message = String((payload as { error: unknown }).error);
+      }
+    } catch {
+      // Non-JSON error response; keep status fallback.
+    }
+    throw new ApiError(response.status, message);
+  }
+
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(objectUrl);
+}
+
+export function downloadSessionCsv(
+  token: string,
+  sessionId: number,
+  sessionCode: string,
+): Promise<void> {
+  return downloadAuthenticatedCsv(
+    `/api/teacher/sessions/${sessionId}/export.csv`,
+    token,
+    `moonlander-session-${sessionCode}.csv`,
+  );
+}
+
+export function downloadWeekCsv(token: string): Promise<void> {
+  return downloadAuthenticatedCsv('/api/teacher/export/week.csv', token, 'moonlander-week.csv');
 }

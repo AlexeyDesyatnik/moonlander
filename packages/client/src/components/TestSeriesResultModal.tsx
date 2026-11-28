@@ -20,6 +20,7 @@ interface TestSeriesResultModalProps {
   readonly craft: CraftConfig;
   readonly submission: TeamTestSeriesSubmissionResponse;
   readonly isFreeFlight: boolean;
+  readonly sessionCode?: string;
   readonly onClose: () => void;
 }
 
@@ -64,6 +65,7 @@ export function TestSeriesResultModal({
   craft,
   submission,
   isFreeFlight,
+  sessionCode,
   onClose,
 }: TestSeriesResultModalProps) {
   const { result, isNewBest, bestResult, submissionsCount } = submission;
@@ -151,9 +153,23 @@ export function TestSeriesResultModal({
                   : 'Испытательная серия пройдена: Посадка в один конец'}
               </h2>
             </div>
-            <button type="button" className="btn btn--secondary btn--small" onClick={onClose}>
-              Закрыть
-            </button>
+            <div className="ts-modal-header-actions">
+              <a
+                className="btn btn--cyan btn--small"
+                href={
+                  sessionCode
+                    ? `/leaderboard?session=${encodeURIComponent(sessionCode)}&league=${craft.league}`
+                    : `/leaderboard?league=${craft.league}`
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {sessionCode ? 'Лидерборд урока' : 'Табло недели'}
+              </a>
+              <button type="button" className="btn btn--secondary btn--small" onClick={onClose}>
+                Закрыть
+              </button>
+            </div>
           </header>
 
           {isReturnRank ? (

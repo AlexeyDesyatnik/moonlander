@@ -1,4 +1,5 @@
 import {
+  MISSION_STAGE_LABELS,
   TRAINER_SKIP_AFTER_ATTEMPTS,
   canSkipTrainer,
   isStageUnlocked,
@@ -23,19 +24,19 @@ const STAGES: readonly StageDescriptor[] = [
   {
     id: 'trainer',
     index: 1,
-    label: 'Тренажёр',
+    label: MISSION_STAGE_LABELS.trainer,
     lockHint: '',
   },
   {
     id: 'earth_control',
     index: 2,
-    label: 'Управление с Земли',
+    label: MISSION_STAGE_LABELS.earth_control,
     lockHint: `Откроется после 1 Мягкой посадки в Тренажёре или пропуска после ${TRAINER_SKIP_AFTER_ATTEMPTS} завершённых попыток`,
   },
   {
     id: 'autopilot',
     index: 3,
-    label: 'Автопилот',
+    label: MISSION_STAGE_LABELS.autopilot,
     lockHint: 'Откроется после 1 завершённой попытки на этапе «Управление с Земли»',
   },
 ];

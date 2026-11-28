@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS teams (
   pin TEXT NOT NULL,
   selected_league TEXT NOT NULL,
   progression_json TEXT NOT NULL,
+  hidden INTEGER NOT NULL DEFAULT 0,
   failed_pin_attempts INTEGER NOT NULL DEFAULT 0,
   locked_until_ms INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
@@ -75,6 +76,14 @@ const TEAM_LEAGUE_MIGRATIONS: ReadonlyArray<{ readonly column: string; readonly 
   { column: 'best_submitted_at', ddl: 'TEXT' },
 ];
 
+function migrateTeamsColumns(db: Database): void {
+  const columns = db.prepare('PRAGMA table_info(teams)').all() as Array<{ name: string }>;
+  const existing = new Set(columns.map((c) => c.name));
+  if (!existing.has('hidden')) {
+    db.exec('ALTER TABLE teams ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0');
+  }
+}
+
 function migrateTeamLeaguesColumns(db: Database): void {
   const columns = db.prepare('PRAGMA table_info(team_leagues)').all() as Array<{ name: string }>;
   const existing = new Set(columns.map((c) => c.name));
@@ -100,6 +109,7 @@ export function openDatabase(path: string): Database {
   db.exec('PRAGMA foreign_keys = ON');
   db.exec('PRAGMA busy_timeout = 5000');
   db.exec(SCHEMA);
+  migrateTeamsColumns(db);
   migrateTeamLeaguesColumns(db);
   return db;
 }

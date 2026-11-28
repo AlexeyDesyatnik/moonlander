@@ -71,6 +71,15 @@ export function registerLessonRoutes(app: FastifyInstance, options: LessonRoutes
     return { sessions: store.listSessions() };
   });
 
+  app.get('/api/teacher/sessions/:id', async (request) => {
+    requireTeacher(request);
+    const id = Number((request.params as { id: string }).id);
+    if (!Number.isInteger(id)) {
+      throw new LessonError(400, 'Некорректный идентификатор Сессии урока');
+    }
+    return store.getTeacherSessionDetail(id);
+  });
+
   app.patch('/api/teacher/sessions/:id', async (request) => {
     requireTeacher(request);
     const id = Number((request.params as { id: string }).id);
@@ -79,6 +88,48 @@ export function registerLessonRoutes(app: FastifyInstance, options: LessonRoutes
       throw new LessonError(400, 'Ожидается поле «active» типа boolean');
     }
     return store.setSessionActive(id, active);
+  });
+
+  app.patch('/api/teacher/teams/:id', async (request) => {
+    requireTeacher(request);
+    const id = Number((request.params as { id: string }).id);
+    if (!Number.isInteger(id)) {
+      throw new LessonError(400, 'Некорректный идентификатор Команды');
+    }
+    return store.moderateTeam(id, request.body);
+  });
+
+  app.get('/api/teacher/sessions/:id/export.csv', async (request, reply) => {
+    requireTeacher(request);
+    const id = Number((request.params as { id: string }).id);
+    if (!Number.isInteger(id)) {
+      throw new LessonError(400, 'Некорректный идентификатор Сессии урока');
+    }
+    const { filename, csv } = store.exportSessionCsv(id);
+    return reply
+      .header('content-type', 'text/csv; charset=utf-8')
+      .header('content-disposition', `attachment; filename="${filename}"`)
+      .send(csv);
+  });
+
+  app.get('/api/teacher/export/week.csv', async (request, reply) => {
+    requireTeacher(request);
+    const { filename, csv } = store.exportWeekCsv();
+    return reply
+      .header('content-type', 'text/csv; charset=utf-8')
+      .header('content-disposition', `attachment; filename="${filename}"`)
+      .send(csv);
+  });
+
+  // ---- public leaderboards (Lesson Session & Subject Week) ------------------------------------
+
+  app.get('/api/leaderboards/sessions/:code', async (request) => {
+    const { code } = request.params as { code: string };
+    return store.getSessionLeaderboard(code);
+  });
+
+  app.get('/api/leaderboards/week', async () => {
+    return store.getWeekLeaderboard();
   });
 
   // ---- team entry and recovery (no accounts: session code + team name / PIN) -------------------

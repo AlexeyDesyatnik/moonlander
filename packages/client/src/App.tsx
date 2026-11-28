@@ -32,6 +32,8 @@ import type { BlocklyWorkspaceState } from './autopilot/serializer.js';
 import { AutopilotStagePage } from './components/AutopilotStagePage.js';
 import { EarthControlFlightPage } from './components/EarthControlFlightPage.js';
 import { HomePage, type HomeTeamInfo } from './components/HomePage.js';
+import { LeaderboardPage } from './components/LeaderboardPage.js';
+import { ProjectorPage } from './components/ProjectorPage.js';
 import { TeacherPage } from './components/TeacherPage.js';
 import { TrainerFlightPage } from './components/TrainerFlightPage.js';
 
@@ -59,8 +61,16 @@ function createFreeFlightSessionSeed(): string {
 }
 
 export function App() {
-  if (window.location.pathname.replace(/\/+$/, '') === '/teacher') {
+  const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (pathname === '/teacher') {
     return <TeacherPage />;
+  }
+  const projectorMatch = /^\/projector\/([^/]+)$/.exec(pathname);
+  if (projectorMatch) {
+    return <ProjectorPage sessionCode={decodeURIComponent(projectorMatch[1]!)} />;
+  }
+  if (pathname === '/leaderboard') {
+    return <LeaderboardPage />;
   }
   return <MissionApp />;
 }
@@ -337,6 +347,7 @@ function MissionApp() {
             progression={progression}
             modeLabel={modeLabel}
             isFreeFlight={!team}
+            sessionCode={team?.sessionCode}
             bestResult={activeBestResult}
             onSelectLeague={setSelectedLeague}
             onSelectStage={handleSelectStage}

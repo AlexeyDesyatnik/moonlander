@@ -38,6 +38,7 @@ interface AutopilotStagePageProps {
   readonly onExitToHome: () => void;
   readonly modeLabel?: string;
   readonly isFreeFlight?: boolean;
+  readonly sessionCode?: string;
   readonly bestResult?: TeamLeagueBestResult | null;
   readonly onSubmitTestSeries: (
     league: League,
@@ -76,6 +77,7 @@ export function AutopilotStagePage({
   onExitToHome,
   modeLabel = 'Свободный полёт',
   isFreeFlight = true,
+  sessionCode,
   bestResult = null,
   onSubmitTestSeries,
   onDraftSaved,
@@ -316,6 +318,7 @@ export function AutopilotStagePage({
           craft={craft}
           submission={submissionModal}
           isFreeFlight={isFreeFlight}
+          sessionCode={sessionCode}
           onClose={() => setSubmissionModal(null)}
         />
       )}

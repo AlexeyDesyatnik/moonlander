@@ -123,11 +123,22 @@ export function HomePage({
             </button>
           </div>
         </div>
-        {!team && (
-          <p className="home-footer-link">
-            <a href="/teacher">Панель учителя</a>
-          </p>
-        )}
+        <p className="home-footer-link lb-footer-links">
+          <a href="/leaderboard">Табло Предметной недели</a>
+          {team ? (
+            <>
+              <span>·</span>
+              <a href={`/leaderboard?session=${encodeURIComponent(team.sessionCode)}`}>
+                Лидерборд вашего урока
+              </a>
+            </>
+          ) : (
+            <>
+              <span>·</span>
+              <a href="/teacher">Панель учителя</a>
+            </>
+          )}
+        </p>
       </section>
     </main>
   );

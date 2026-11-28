@@ -1,6 +1,6 @@
 import type { AutopilotProgram } from './autopilot.js';
-import type { LeagueBestResult, TestSeriesResult } from './testSeries.js';
-import type { CraftConfig, League, MissionProgression } from './types.js';
+import type { LeagueBestResult, TestSeriesResult, VictoryRank } from './testSeries.js';
+import type { CraftConfig, League, MissionProgression, MissionStage } from './types.js';
 
 /** Alphabet of Lesson Session codes: no 0/O, 1/I/L so a code is read out loud unambiguously. */
 export const LESSON_SESSION_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -74,4 +74,70 @@ export interface TeamDraftUpdate {
 export interface SessionTeamName {
   readonly id: number;
   readonly name: string;
+}
+
+export interface LeaderboardEntry {
+  readonly place: number;
+  readonly teamId: number;
+  readonly teamName: string;
+  readonly sessionCode: string;
+  readonly sessionTitle: string;
+  readonly league: League;
+  readonly victoryRank: VictoryRank;
+  readonly efficiencyPercent: number;
+  readonly totalFuelBurnedKg: number;
+  readonly averageRemainingFuelKg: number;
+  readonly elapsedTimeS: number;
+  readonly submittedAtIso: string;
+}
+
+export type LeagueLeaderboards = Readonly<Record<League, readonly LeaderboardEntry[]>>;
+
+export interface SessionLeaderboardResponse {
+  readonly session: LessonSessionSummary;
+  readonly generatedAtIso: string;
+  readonly leagues: LeagueLeaderboards;
+}
+
+export interface WeekLeaderboardResponse {
+  readonly generatedAtIso: string;
+  readonly sessionCount: number;
+  readonly leagues: LeagueLeaderboards;
+}
+
+export interface TeacherLastSubmission {
+  readonly league: League;
+  readonly submittedAtIso: string;
+  readonly passed: boolean;
+  readonly victoryRank: VictoryRank | null;
+  readonly efficiencyPercent: number | null;
+  readonly failedScenarioNumber: number | null;
+}
+
+export interface TeacherTeamSummary {
+  readonly id: number;
+  readonly name: string;
+  readonly pin: string;
+  readonly hidden: boolean;
+  readonly createdAtIso: string;
+  readonly selectedLeague: League;
+  readonly currentStage: MissionStage;
+  readonly unlockedStages: readonly MissionStage[];
+  readonly trainerAttempts: number;
+  readonly earthControlAttempts: number;
+  readonly submissionsByLeague: Readonly<Record<League, number>>;
+  readonly totalSubmissions: number;
+  readonly totalAttempts: number;
+  readonly bestResults: Readonly<Partial<Record<League, TeamLeagueBestResult>>>;
+  readonly lastSubmission: TeacherLastSubmission | null;
+}
+
+export interface TeacherSessionDetail {
+  readonly session: LessonSessionSummary;
+  readonly teams: readonly TeacherTeamSummary[];
+}
+
+export interface TeacherTeamModerationUpdate {
+  readonly name?: string;
+  readonly hidden?: boolean;
 }
