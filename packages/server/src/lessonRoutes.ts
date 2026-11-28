@@ -138,4 +138,10 @@ export function registerLessonRoutes(app: FastifyInstance, options: LessonRoutes
     const draft = store.saveDraft(teamId, league, request.body);
     return { updatedAtIso: draft.updatedAtIso };
   });
+
+  app.post('/api/team/submissions/:league', async (request) => {
+    const { teamId } = requireTeam(request);
+    const { league } = request.params as { league: string };
+    return store.submitTestSeries(teamId, league, request.body);
+  });
 }

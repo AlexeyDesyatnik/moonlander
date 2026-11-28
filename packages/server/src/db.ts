@@ -30,10 +30,30 @@ CREATE TABLE IF NOT EXISTS teams (
 CREATE TABLE IF NOT EXISTS team_leagues (
   team_id INTEGER NOT NULL REFERENCES teams(id),
   league TEXT NOT NULL,
+  seed TEXT NOT NULL DEFAULT '',
   craft_json TEXT NOT NULL,
   draft_json TEXT,
   draft_updated_at TEXT,
+  submissions_count INTEGER NOT NULL DEFAULT 0,
+  best_victory_rank TEXT,
+  best_efficiency_percent REAL,
+  best_avg_remaining_fuel_kg REAL,
+  best_total_fuel_burned_kg REAL,
+  best_elapsed_time_s REAL,
+  best_submitted_at TEXT,
   PRIMARY KEY (team_id, league)
+);
+
+CREATE TABLE IF NOT EXISTS submission_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  team_id INTEGER NOT NULL REFERENCES teams(id),
+  league TEXT NOT NULL,
+  submitted_at TEXT NOT NULL,
+  elapsed_time_s REAL NOT NULL,
+  passed INTEGER NOT NULL,
+  victory_rank TEXT,
+  efficiency_percent REAL,
+  failed_scenario_number INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS auth_tokens (
@@ -43,6 +63,28 @@ CREATE TABLE IF NOT EXISTS auth_tokens (
   expires_at_ms INTEGER
 );
 `;
+
+const TEAM_LEAGUE_MIGRATIONS: ReadonlyArray<readonly [string, string]> = [
+  ['seed', "TEXT NOT NULL DEFAULT ''"],
+  ['submissions_count', 'INTEGER NOT NULL DEFAULT 0'],
+  ['best_victory_rank', 'TEXT'],
+  ['best_efficiency_percent', 'REAL'],
+  ['best_avg_remaining_fuel_kg', 'REAL'],
+  ['best_total_fuel_burned_kg', 'REAL'],
+  ['best_elapsed_time_s', 'REAL'],
+  ['best_submitted_at', 'TEXT'],
+];
+
+function migrateTeamLeaguesColumns(db: Database): void {
+  const columns = db.prepare('PRAGMA table_info(team_leagues)').all() as Array<{ name: string }>;
+  const existing = new Set(columns.map((c) => c.name));
+  for (const [name, ddl] of TEAM_LEAGUE_MIGRATIONS) {
+    if (!existing.has(name)) {
+      db.exec(`ALTER TABLE team_leagues ADD COLUMN ${name} ${ddl}`);
+    }
+  }
+  db.exec("UPDATE team_leagues SET seed = 'legacy-' || team_id WHERE seed = ''");
+}
 
 /**
  * Opens (creating if needed) the SQLite database in WAL mode and applies the schema.
@@ -58,5 +100,6 @@ export function openDatabase(path: string): Database {
   db.exec('PRAGMA foreign_keys = ON');
   db.exec('PRAGMA busy_timeout = 5000');
   db.exec(SCHEMA);
+  migrateTeamLeaguesColumns(db);
   return db;
 }

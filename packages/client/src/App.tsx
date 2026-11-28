@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  compareLeagueRecords,
   createInitialMissionProgression,
+  evaluateTestSeries,
   generateCraftConfig,
+  generateTestSeries,
   getNominalInitialConditions,
   recordCompletedAttempt,
   selectMissionStage,
@@ -12,9 +15,11 @@ import {
   type League,
   type MissionProgression,
   type MissionStage,
+  type TeamLeagueBestResult,
   type TeamSessionPayload,
+  type TeamTestSeriesSubmissionResponse,
 } from '@moonlander/shared';
-import { ApiError, fetchTeamSession } from './api/lessonApi.js';
+import { ApiError, fetchTeamSession, submitTeamTestSeries } from './api/lessonApi.js';
 import { TeamSyncClient, type SyncStatus } from './api/teamSync.js';
 import {
   clearStoredTeamSession,
@@ -33,6 +38,7 @@ type Screen = 'home' | 'flight';
 type RestoreState = 'idle' | 'loading' | 'failed';
 
 interface ActiveTeam extends HomeTeamInfo {
+  readonly token: string;
   readonly crafts: Readonly<Record<League, CraftConfig>>;
 }
 
@@ -66,6 +72,16 @@ function MissionApp() {
     createInitialMissionProgression(),
   );
   const [team, setTeam] = useState<ActiveTeam | null>(null);
+  const [teamBestResults, setTeamBestResults] = useState<
+    Readonly<Partial<Record<League, TeamLeagueBestResult>>>
+  >({});
+  const [freeFlightBestResults, setFreeFlightBestResults] = useState<
+    Readonly<Partial<Record<League, TeamLeagueBestResult>>>
+  >({});
+  const [freeFlightSubmissions, setFreeFlightSubmissions] = useState<
+    Readonly<Partial<Record<League, number>>>
+  >({});
+  const freeFlightStartMsRef = useRef<number>(Date.now());
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('saved');
   const [restoreState, setRestoreState] = useState<RestoreState>(() =>
     loadStoredTeamSession() ? 'loading' : 'idle',
@@ -94,6 +110,7 @@ function MissionApp() {
     clearStoredTeamSession();
     clearAutopilotDrafts();
     setTeam(null);
+    setTeamBestResults({});
     setProgression(createInitialMissionProgression());
     setSelectedLeague('cadets');
     setScreen('home');
@@ -114,7 +131,9 @@ function MissionApp() {
       setSyncStatus('saved');
       setProgression(payload.state.progression);
       setSelectedLeague(payload.state.selectedLeague);
+      setTeamBestResults(payload.state.bestResults ?? {});
       setTeam({
+        token: payload.token,
         name: payload.team.name,
         pin,
         sessionCode: payload.session.code,
@@ -177,6 +196,61 @@ function MissionApp() {
     [],
   );
 
+  const handleSubmitTestSeries = useCallback(
+    async (league: League, program: AutopilotProgram): Promise<TeamTestSeriesSubmissionResponse> => {
+      if (team) {
+        await syncRef.current?.flush().catch(() => undefined);
+        try {
+          const response = await submitTeamTestSeries(team.token, league, program);
+          if (response.bestResult) {
+            const nextBest = response.bestResult;
+            setTeamBestResults((prev) => ({ ...prev, [league]: nextBest }));
+          }
+          return response;
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 401) {
+            void leaveTeam(false);
+          }
+          throw error;
+        }
+      }
+
+      const localCraft = generateCraftConfig(sessionSeed, league);
+      const scenarios = generateTestSeries(sessionSeed, league);
+      const result = evaluateTestSeries(program, localCraft, scenarios);
+      const submissionsCount = (freeFlightSubmissions[league] ?? 0) + 1;
+      setFreeFlightSubmissions((prev) => ({ ...prev, [league]: submissionsCount }));
+
+      const existingBest = freeFlightBestResults[league] ?? null;
+      let isNewBest = false;
+      let bestResult = existingBest;
+      if (result.passed) {
+        const nowMs = Date.now();
+        const candidate: TeamLeagueBestResult = {
+          victoryRank: result.victoryRank,
+          efficiencyPercent: result.efficiencyPercent,
+          averageRemainingFuelKg: result.averageRemainingFuelKg,
+          totalFuelBurnedKg: result.totalFuelBurnedKg,
+          elapsedTimeS: Math.max(0, Math.round(((nowMs - freeFlightStartMsRef.current) / 1000) * 1000) / 1000),
+          submittedAtIso: new Date(nowMs).toISOString(),
+        };
+        if (!existingBest || compareLeagueRecords(candidate, existingBest) < 0) {
+          isNewBest = true;
+          bestResult = candidate;
+          setFreeFlightBestResults((prev) => ({ ...prev, [league]: candidate }));
+        }
+      }
+
+      return {
+        result,
+        submissionsCount,
+        isNewBest,
+        bestResult,
+      };
+    },
+    [team, sessionSeed, freeFlightSubmissions, freeFlightBestResults, leaveTeam],
+  );
+
   const handleSelectStage = useCallback((stage: MissionStage) => {
     setProgression((prev) => selectMissionStage(prev, stage));
   }, []);
@@ -228,6 +302,8 @@ function MissionApp() {
     );
   }
 
+  const activeBestResults = team ? teamBestResults : freeFlightBestResults;
+  const activeBestResult = activeBestResults[selectedLeague] ?? null;
   const modeLabel = team ? `Команда «${team.name}»` : undefined;
   const statusPill = team && screen === 'flight' && (
     <div
@@ -267,9 +343,12 @@ function MissionApp() {
             craft={craft}
             progression={progression}
             modeLabel={modeLabel}
+            isFreeFlight={!team}
+            bestResult={activeBestResult}
             onSelectLeague={setSelectedLeague}
             onSelectStage={handleSelectStage}
             onDraftSaved={handleDraftSaved}
+            onSubmitTestSeries={handleSubmitTestSeries}
             onExitToHome={() => setScreen('home')}
           />
           {statusPill}
@@ -300,6 +379,7 @@ function MissionApp() {
     <HomePage
       craft={craft}
       team={team}
+      bestResult={activeBestResult}
       onSelectLeague={setSelectedLeague}
       onStartFlight={() => setScreen('flight')}
       onTeamEntered={enterTeam}

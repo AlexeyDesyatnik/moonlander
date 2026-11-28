@@ -1,0 +1,375 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ALTITUDE_CEILING_MULTIPLIER,
+  LEAGUE_DESCRIPTORS,
+  MAX_FLIGHT_TIME_S,
+  VICTORY_RANK_LABELS,
+  type CraftConfig,
+  type FlightState,
+  type ProvingGroundSample,
+  type TeamTestSeriesSubmissionResponse,
+} from '@moonlander/shared';
+import { LanderCanvas } from './LanderCanvas.js';
+import { ReturnToEarthCanvas } from './ReturnToEarthCanvas.js';
+import { TelemetryCharts, type TelemetryPoint } from './TelemetryCharts.js';
+
+type ReplaySpeed = 1 | 5 | 10;
+const REPLAY_SPEEDS: readonly ReplaySpeed[] = [1, 5, 10];
+
+interface TestSeriesResultModalProps {
+  readonly craft: CraftConfig;
+  readonly submission: TeamTestSeriesSubmissionResponse;
+  readonly isFreeFlight: boolean;
+  readonly onClose: () => void;
+}
+
+function sampleToFlightState(
+  sample: ProvingGroundSample,
+  index: number,
+  totalSamples: number,
+  initialAltitudeM: number,
+  finalState: FlightState,
+): FlightState {
+  if (index === totalSamples - 1) {
+    return finalState;
+  }
+  return {
+    timeS: sample.timeS,
+    stepCount: index,
+    altitudeM: sample.altitudeM,
+    descentSpeedMs: sample.descentSpeedMs,
+    fuelKg: sample.fuelKg,
+    throttlePercent: sample.throttlePercent,
+    actualThrustN: sample.actualThrustN,
+    initialAltitudeM,
+    outcome: { kind: 'in_flight' },
+  };
+}
+
+function describeFailureReason(finalState: FlightState): string {
+  const outcome = finalState.outcome;
+  if (outcome.kind === 'hard_crash') {
+    const fuelNote = outcome.fuelExhausted ? ' Топливо выработано в полёте.' : '';
+    return `Жёсткий удар о поверхность: ${outcome.touchdownSpeedMs.toFixed(2)} м/с при допустимом пороге ≤ ${outcome.maxAllowedSpeedMs} м/с.${fuelNote}`;
+  }
+  if (outcome.kind === 'out_of_bounds') {
+    return outcome.reason === 'altitude_ceiling'
+      ? `Уход с траектории: превышен потолок высоты (${(finalState.initialAltitudeM * ALTITUDE_CEILING_MULTIPLIER).toFixed(0)} м).`
+      : `Уход с траектории: превышен лимит времени спуска (${MAX_FLIGHT_TIME_S} с).`;
+  }
+  return 'Спуск не завершён мягкой посадкой.';
+}
+
+export function TestSeriesResultModal({
+  craft,
+  submission,
+  isFreeFlight,
+  onClose,
+}: TestSeriesResultModalProps) {
+  const { result, isNewBest, bestResult, submissionsCount } = submission;
+  const leagueName = LEAGUE_DESCRIPTORS[craft.league].name;
+
+  const failedSamples = result.passed ? [] : result.failedScenario.samples;
+  const [replayIndex, setReplayIndex] = useState<number>(() =>
+    Math.max(0, failedSamples.length - 1),
+  );
+  const [replayPlaying, setReplayPlaying] = useState<boolean>(false);
+  const [replaySpeed, setReplaySpeed] = useState<ReplaySpeed>(5);
+
+  useEffect(() => {
+    setReplayIndex(Math.max(0, failedSamples.length - 1));
+    setReplayPlaying(false);
+  }, [submission, failedSamples.length]);
+
+  useEffect(() => {
+    if (!replayPlaying || failedSamples.length <= 1) {
+      return;
+    }
+    const intervalMs = Math.max(16, Math.round(100 / replaySpeed));
+    const timer = window.setInterval(() => {
+      setReplayIndex((prev) => {
+        if (prev + 1 >= failedSamples.length) {
+          setReplayPlaying(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [replayPlaying, replaySpeed, failedSamples.length]);
+
+  const telemetryHistory: readonly TelemetryPoint[] = useMemo(
+    () =>
+      failedSamples.map((s) => ({
+        timeS: s.timeS,
+        altitudeM: s.altitudeM,
+        descentSpeedMs: s.descentSpeedMs,
+        thrustN: s.actualThrustN,
+      })),
+    [failedSamples],
+  );
+
+  const handleStartReplay = () => {
+    if (failedSamples.length <= 1) {
+      return;
+    }
+    setReplayIndex(0);
+    setReplayPlaying(true);
+  };
+
+  const handleTogglePauseReplay = () => {
+    if (replayPlaying) {
+      setReplayPlaying(false);
+    } else {
+      if (replayIndex >= failedSamples.length - 1) {
+        setReplayIndex(0);
+      }
+      setReplayPlaying(true);
+    }
+  };
+
+  if (result.passed) {
+    const isReturnRank = result.victoryRank === 'return_to_earth';
+    return (
+      <div className="ts-modal-backdrop" role="dialog" aria-modal="true" aria-label="Итоги Испытательной серии">
+        <section className="ts-modal">
+          <header className="ts-modal-header">
+            <div>
+              <div className="badge-row">
+                <span className={`badge ${isReturnRank ? 'badge--green' : 'badge--amber'}`}>
+                  Ранг победы: {VICTORY_RANK_LABELS[result.victoryRank]}
+                </span>
+                <span className="badge badge--cyan">Лига: {leagueName}</span>
+                <span className="badge">
+                  {isFreeFlight ? 'Свободный полёт · локальный зачёт' : `Зачёт Сессии урока · попытка №${submissionsCount}`}
+                </span>
+                {isNewBest && <span className="badge badge--green">Новый лучший результат!</span>}
+              </div>
+              <h2 className="ts-modal-title">
+                {isReturnRank
+                  ? 'Испытательная серия пройдена — корабль возвращается к Земле!'
+                  : 'Испытательная серия пройдена: Посадка в один конец'}
+              </h2>
+            </div>
+            <button type="button" className="btn btn--secondary btn--small" onClick={onClose}>
+              Закрыть
+            </button>
+          </header>
+
+          {isReturnRank ? (
+            <ReturnToEarthCanvas />
+          ) : (
+            <div className="ts-callout ts-callout--amber" role="status">
+              Во всех {result.totalScenarios} спусках выполнена Мягкая посадка, но до сохранения{' '}
+              <strong>Резерва возврата</strong> ({result.returnReserveFuelKg} кг) в самом напряжённом
+              спуске не хватило <strong>{result.maxReturnReserveDeficitKg.toFixed(1)} кг</strong> топлива.
+              Оптимизируйте момент торможения, чтобы получить ранг «Посадка с возвратом».
+            </div>
+          )}
+
+          <div className="ts-metrics-grid">
+            <div className="metric-card">
+              <div className="metric-label">КПД посадки</div>
+              <div className="metric-value metric-value--good">{result.efficiencyPercent.toFixed(1)}%</div>
+              <div className="metric-sub">
+                Эталон серии: {result.totalReferenceFuelKg.toFixed(1)} кг
+              </div>
+            </div>
+            <div className="metric-card">
+              <div className="metric-label">Расход топлива (серия)</div>
+              <div className="metric-value">{result.totalFuelBurnedKg.toFixed(1)} кг</div>
+              <div className="metric-sub">
+                В среднем {result.averageFuelBurnedKg.toFixed(1)} кг за спуск
+              </div>
+            </div>
+            <div className="metric-card">
+              <div className="metric-label">Остаток топлива</div>
+              <div className="metric-value">{result.minRemainingFuelKg.toFixed(1)} кг (мин.)</div>
+              <div className="metric-sub">
+                Средний {result.averageRemainingFuelKg.toFixed(1)} кг · резерв {result.returnReserveFuelKg} кг
+              </div>
+            </div>
+          </div>
+
+          {!isNewBest && bestResult && (
+            <div className="ts-callout ts-callout--info">
+              Ваш лучший сохранённый результат в Лиге «{leagueName}» не перезаписан:{' '}
+              <strong>{VICTORY_RANK_LABELS[bestResult.victoryRank]}</strong> · КПД{' '}
+              <strong>{bestResult.efficiencyPercent.toFixed(1)}%</strong>.
+            </div>
+          )}
+
+          <div className="ts-table-wrap">
+            <table className="session-table ts-table">
+              <thead>
+                <tr>
+                  <th>Спуск</th>
+                  <th>Время</th>
+                  <th>Касание</th>
+                  <th>Расход</th>
+                  <th>Остаток</th>
+                  <th>Резерв возврата ({result.returnReserveFuelKg} кг)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.scenarios.map((sc) => (
+                  <tr key={sc.scenarioNumber}>
+                    <td>Спуск №{sc.scenarioNumber}</td>
+                    <td>{sc.durationS.toFixed(1)} с</td>
+                    <td>{sc.touchdownSpeedMs.toFixed(2)} м/с</td>
+                    <td>{sc.fuelBurnedKg.toFixed(1)} кг</td>
+                    <td>{sc.remainingFuelKg.toFixed(1)} кг</td>
+                    <td>
+                      {sc.returnReserveMet ? (
+                        <span className="ts-status-ok">
+                          +{(sc.remainingFuelKg - result.returnReserveFuelKg).toFixed(1)} кг
+                        </span>
+                      ) : (
+                        <span className="ts-status-warn">
+                          −{sc.returnReserveDeficitKg.toFixed(1)} кг
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  const { failedScenario } = result;
+  const clampedIndex = Math.min(replayIndex, Math.max(0, failedSamples.length - 1));
+  const currentSample = failedSamples[clampedIndex];
+  const replayFlightState = currentSample
+    ? sampleToFlightState(
+        currentSample,
+        clampedIndex,
+        failedSamples.length,
+        failedScenario.initialConditions.altitudeM,
+        failedScenario.finalState,
+      )
+    : failedScenario.finalState;
+
+  return (
+    <div className="ts-modal-backdrop" role="dialog" aria-modal="true" aria-label="Разбор ошибки Испытательной серии">
+      <section className="ts-modal ts-modal--wide">
+        <header className="ts-modal-header">
+          <div>
+            <div className="badge-row">
+              <span className="badge badge--amber">
+                Зачёт не сдан · спуск №{failedScenario.scenarioNumber} из {result.totalScenarios}
+              </span>
+              <span className="badge badge--cyan">Лига: {leagueName}</span>
+              <span className="badge">
+                Успешных до ошибки: {result.passedScenarioCount} из {result.totalScenarios}
+              </span>
+            </div>
+            <h2 className="ts-modal-title">
+              Ошибка в спуске №{failedScenario.scenarioNumber}: {describeFailureReason(failedScenario.finalState)}
+            </h2>
+            <p className="ts-modal-subtitle">
+              Параметры проваленного спуска: h₀ = {failedScenario.initialConditions.altitudeM.toFixed(0)} м · v₀ ={' '}
+              {failedScenario.initialConditions.descentSpeedMs.toFixed(0)} м/с. Условия остальных скрытых
+              сценариев не раскрываются.
+            </p>
+          </div>
+          <button type="button" className="btn btn--secondary btn--small" onClick={onClose}>
+            Вернуться в конструктор
+          </button>
+        </header>
+
+        {bestResult && (
+          <div className="ts-callout ts-callout--info">
+            Ваш предыдущий лучший зачёт в Лиге «{leagueName}» сохранён:{' '}
+            <strong>{VICTORY_RANK_LABELS[bestResult.victoryRank]}</strong> · КПД{' '}
+            <strong>{bestResult.efficiencyPercent.toFixed(1)}%</strong>.
+          </div>
+        )}
+
+        {failedScenario.warnings.length > 0 && (
+          <div className="pg-warning-banner" role="alert">
+            {failedScenario.warnings.slice(0, 3).map((ev, idx) => (
+              <div key={`${idx}-${ev.warning.code}`}>
+                ⚠ t = {ev.timeS.toFixed(1)} с: {ev.warning.message}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="ts-replay-toolbar">
+          <button type="button" className="btn btn--primary btn--small" onClick={handleStartReplay}>
+            ▶ Воспроизвести повтор спуска №{failedScenario.scenarioNumber}
+          </button>
+          <button type="button" className="btn btn--secondary btn--small" onClick={handleTogglePauseReplay}>
+            {replayPlaying ? '⏸ Пауза' : '▶ Продолжить'}
+          </button>
+          <div className="pg-segmented" role="group" aria-label="Скорость повтора">
+            {REPLAY_SPEEDS.map((speed) => (
+              <button
+                key={speed}
+                type="button"
+                className={`pg-seg-btn ${replaySpeed === speed ? 'pg-seg-btn--active' : ''}`}
+                onClick={() => setReplaySpeed(speed)}
+              >
+                x{speed}
+              </button>
+            ))}
+          </div>
+          <label className="ts-scrubber-label">
+            <span>t = {replayFlightState.timeS.toFixed(1)} с</span>
+            <input
+              type="range"
+              min={0}
+              max={Math.max(0, failedSamples.length - 1)}
+              value={clampedIndex}
+              onChange={(e) => {
+                setReplayPlaying(false);
+                setReplayIndex(Number(e.target.value));
+              }}
+              aria-label="Шкала времени повтора проваленного спуска"
+            />
+          </label>
+        </div>
+
+        <div className="ts-replay-grid">
+          <div className="ts-replay-scene">
+            <div className="scene-wrapper pg-scene-wrapper">
+              <LanderCanvas state={replayFlightState} craft={craft} />
+            </div>
+            <div className="instruments-strip pg-instruments-strip">
+              <div className="metric-card">
+                <div className="metric-label">Высота h</div>
+                <div className="metric-value">{replayFlightState.altitudeM.toFixed(1)} м</div>
+              </div>
+              <div className="metric-card">
+                <div className="metric-label">Скорость v</div>
+                <div className="metric-value">{replayFlightState.descentSpeedMs.toFixed(1)} м/с</div>
+              </div>
+              <div className="metric-card">
+                <div className="metric-label">Топливо</div>
+                <div className="metric-value">{replayFlightState.fuelKg.toFixed(1)} кг</div>
+              </div>
+              <div className="metric-card">
+                <div className="metric-label">Тяга F</div>
+                <div className="metric-value">{replayFlightState.actualThrustN.toFixed(0)} Н</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="ts-replay-charts">
+            <TelemetryCharts
+              history={telemetryHistory}
+              cursorTimeS={replayFlightState.timeS}
+              panelTitle={`Телеметрия спуска №${failedScenario.scenarioNumber}`}
+              craft={craft}
+              initialAltitudeM={failedScenario.initialConditions.altitudeM}
+            />
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

@@ -14,6 +14,8 @@ export interface AppOptions {
   readonly databasePath?: string;
   /** Organizer password for the teacher panel; teacher login is disabled when empty. */
   readonly organizerPassword?: string;
+  /** Injectable server clock in milliseconds since epoch (used in tests). */
+  readonly now?: () => number;
 }
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
@@ -34,7 +36,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     db.close();
   });
   registerLessonRoutes(app, {
-    store: new LessonStore(db),
+    store: new LessonStore(db, options.now),
     organizerPassword: options.organizerPassword,
   });
 

@@ -8,4 +8,5 @@ export * from './craftGenerator.js';
 export * from './formula.js';
 export * from './autopilot.js';
 export * from './provingGround.js';
+export * from './testSeries.js';
 export * from './lessonApi.js';

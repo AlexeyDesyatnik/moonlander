@@ -1,10 +1,13 @@
 import type {
+  AutopilotProgram,
+  League,
   LessonSessionSummary,
   SessionTeamName,
   TeamDraftUpdate,
   TeamJoinResponse,
   TeamProgressUpdate,
   TeamSessionPayload,
+  TeamTestSeriesSubmissionResponse,
 } from '@moonlander/shared';
 
 export class ApiError extends Error {
@@ -157,5 +160,17 @@ export function putTeamDraft(
     token,
     body: update,
     keepalive,
+  });
+}
+
+export function submitTeamTestSeries(
+  token: string,
+  league: League,
+  program: AutopilotProgram,
+): Promise<TeamTestSeriesSubmissionResponse> {
+  return request<TeamTestSeriesSubmissionResponse>(`/api/team/submissions/${league}`, {
+    method: 'POST',
+    token,
+    body: { program },
   });
 }

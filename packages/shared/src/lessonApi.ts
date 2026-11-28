@@ -1,4 +1,5 @@
 import type { AutopilotProgram } from './autopilot.js';
+import type { TestSeriesResult, VictoryRank } from './testSeries.js';
 import type { CraftConfig, League, MissionProgression } from './types.js';
 
 /** Alphabet of Lesson Session codes: no 0/O, 1/I/L so a code is read out loud unambiguously. */
@@ -26,10 +27,31 @@ export interface TeamAutopilotDraft {
   readonly blocklyState: StoredBlocklyState;
 }
 
+export interface TeamLeagueBestResult {
+  readonly victoryRank: VictoryRank;
+  readonly efficiencyPercent: number;
+  readonly averageRemainingFuelKg: number;
+  readonly totalFuelBurnedKg: number;
+  readonly elapsedTimeS: number;
+  readonly submittedAtIso: string;
+}
+
 export interface TeamStateSnapshot {
   readonly progression: MissionProgression;
   readonly selectedLeague: League;
   readonly drafts: Readonly<Partial<Record<League, TeamAutopilotDraft>>>;
+  readonly bestResults: Readonly<Partial<Record<League, TeamLeagueBestResult>>>;
+}
+
+export interface TeamTestSeriesSubmissionRequest {
+  readonly program: AutopilotProgram;
+}
+
+export interface TeamTestSeriesSubmissionResponse {
+  readonly result: TestSeriesResult;
+  readonly submissionsCount: number;
+  readonly isNewBest: boolean;
+  readonly bestResult: TeamLeagueBestResult | null;
 }
 
 export interface TeamSessionPayload {

@@ -4,11 +4,14 @@ import {
   AUTOPILOT_MAX_NODES,
   AUTOPILOT_PROGRAM_VERSION,
   LEAGUE_DESCRIPTORS,
+  VICTORY_RANK_LABELS,
   type AutopilotProgram,
   type CraftConfig,
   type League,
   type MissionProgression,
   type MissionStage,
+  type TeamLeagueBestResult,
+  type TeamTestSeriesSubmissionResponse,
 } from '@moonlander/shared';
 import {
   createStarterScaffoldProgram,
@@ -25,6 +28,7 @@ import { CraftPassportCard } from './CraftPassportCard.js';
 import { LeagueTopbarSwitch } from './LeagueSwitcher.js';
 import { MissionStageBar } from './MissionStageBar.js';
 import { ProvingGroundPanel } from './ProvingGroundPanel.js';
+import { TestSeriesResultModal } from './TestSeriesResultModal.js';
 
 interface AutopilotStagePageProps {
   readonly craft: CraftConfig;
@@ -33,6 +37,12 @@ interface AutopilotStagePageProps {
   readonly onSelectStage: (stage: MissionStage) => void;
   readonly onExitToHome: () => void;
   readonly modeLabel?: string;
+  readonly isFreeFlight?: boolean;
+  readonly bestResult?: TeamLeagueBestResult | null;
+  readonly onSubmitTestSeries: (
+    league: League,
+    program: AutopilotProgram,
+  ) => Promise<TeamTestSeriesSubmissionResponse>;
   /** Called after every local draft save so a logged-in Team can mirror it to the server. */
   readonly onDraftSaved?: (
     league: League,
@@ -65,6 +75,9 @@ export function AutopilotStagePage({
   onSelectStage,
   onExitToHome,
   modeLabel = 'Свободный полёт',
+  isFreeFlight = true,
+  bestResult = null,
+  onSubmitTestSeries,
   onDraftSaved,
 }: AutopilotStagePageProps) {
   const [initialDraft] = useState(() => loadAutopilotDraft(craft.league));
@@ -85,6 +98,10 @@ export function AutopilotStagePage({
   );
   const [showPassport, setShowPassport] = useState<boolean>(false);
   const [activeInputHint, setActiveInputHint] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submissionModal, setSubmissionModal] =
+    useState<TeamTestSeriesSubmissionResponse | null>(null);
 
   const handleWorkspaceChange = useCallback(
     (
@@ -128,6 +145,24 @@ export function AutopilotStagePage({
     [applyProgramTemplate],
   );
 
+  const handleSubmitSeries = useCallback(async () => {
+    if (!extraction.valid || isSubmitting) {
+      return;
+    }
+    setIsSubmitting(true);
+    setSubmitError(null);
+    try {
+      const response = await onSubmitTestSeries(craft.league, extraction.program);
+      setSubmissionModal(response);
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error ? error.message : 'Не удалось отправить программу в Испытательную серию.',
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [craft.league, extraction.program, extraction.valid, isSubmitting, onSubmitTestSeries]);
+
   const leagueName = LEAGUE_DESCRIPTORS[craft.league].name;
   const nodesOverLimit = extraction.stats.nodeCount > AUTOPILOT_MAX_NODES;
   const depthOverLimit = extraction.stats.maxDepth > AUTOPILOT_MAX_DEPTH;
@@ -143,6 +178,26 @@ export function AutopilotStagePage({
         </div>
         <MissionStageBar progression={progression} onSelectStage={onSelectStage} />
         <div className="topbar-actions">
+          {bestResult && (
+            <span
+              className={`best-result-pill ${
+                bestResult.victoryRank === 'return_to_earth' ? 'best-result-pill--return' : ''
+              }`}
+              title="Ваш лучший сохранённый результат в текущей Лиге"
+            >
+              Зачёт: {VICTORY_RANK_LABELS[bestResult.victoryRank]} · КПД{' '}
+              {bestResult.efficiencyPercent.toFixed(1)}%
+            </span>
+          )}
+          <button
+            type="button"
+            className="btn btn--primary btn--small submit-series-btn"
+            onClick={() => void handleSubmitSeries()}
+            disabled={!extraction.valid || isSubmitting}
+            title="Проверить Автопилот на 5 скрытых сценариях Испытательной серии"
+          >
+            {isSubmitting ? 'Проверяем 5 спусков…' : 'Сдать в зачёт'}
+          </button>
           <button
             type="button"
             className={`btn btn--small ${showPassport ? 'btn--cyan' : 'btn--secondary'}`}
@@ -160,6 +215,12 @@ export function AutopilotStagePage({
           </button>
         </div>
       </header>
+
+      {submitError && (
+        <div className="constructor-errors" role="alert">
+          <div>⚠ {submitError}</div>
+        </div>
+      )}
 
       <main className="autopilot-workspace">
         <section
@@ -249,6 +310,15 @@ export function AutopilotStagePage({
           />
         </div>
       </main>
+
+      {submissionModal && (
+        <TestSeriesResultModal
+          craft={craft}
+          submission={submissionModal}
+          isFreeFlight={isFreeFlight}
+          onClose={() => setSubmissionModal(null)}
+        />
+      )}
     </div>
   );
 }

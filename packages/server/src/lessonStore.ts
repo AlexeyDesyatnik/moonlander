@@ -6,8 +6,12 @@ import {
   LESSON_SESSION_TITLE_MAX_LENGTH,
   TEAM_NAME_MAX_LENGTH,
   TEAM_PIN_LENGTH,
+  compareLeagueRecords,
   createInitialMissionProgression,
+  evaluateTestSeries,
   generateCraftConfig,
+  generateTestSeries,
+  validateAutopilotProgram,
   type AutopilotProgram,
   type CraftConfig,
   type League,
@@ -17,8 +21,11 @@ import {
   type SessionTeamName,
   type TeamAutopilotDraft,
   type TeamJoinResponse,
+  type TeamLeagueBestResult,
   type TeamSessionPayload,
   type TeamStateSnapshot,
+  type TeamTestSeriesSubmissionResponse,
+  type VictoryRank,
 } from '@moonlander/shared';
 import type { Database } from './db.js';
 import { secretsMatch } from './secrets.js';
@@ -62,13 +69,22 @@ interface TeamRow {
   progression_json: string;
   failed_pin_attempts: number;
   locked_until_ms: number;
+  created_at: string;
 }
 
 interface TeamLeagueRow {
   league: string;
+  seed: string;
   craft_json: string;
   draft_json: string | null;
   draft_updated_at: string | null;
+  submissions_count: number;
+  best_victory_rank: string | null;
+  best_efficiency_percent: number | null;
+  best_avg_remaining_fuel_kg: number | null;
+  best_total_fuel_burned_kg: number | null;
+  best_elapsed_time_s: number | null;
+  best_submitted_at: string | null;
 }
 
 function hashToken(token: string): string {
@@ -88,7 +104,40 @@ function generatePin(): string {
 }
 
 function generateCraftSeed(): string {
-  return `team-${randomBytes(8).toString('hex')}`;
+  return `team-${randomBytes(16).toString('hex')}`;
+}
+
+function isVictoryRank(value: unknown): value is VictoryRank {
+  return value === 'one_way' || value === 'return_to_earth';
+}
+
+function rowToBestResult(row: Pick<
+  TeamLeagueRow,
+  | 'best_victory_rank'
+  | 'best_efficiency_percent'
+  | 'best_avg_remaining_fuel_kg'
+  | 'best_total_fuel_burned_kg'
+  | 'best_elapsed_time_s'
+  | 'best_submitted_at'
+>): TeamLeagueBestResult | null {
+  if (
+    !isVictoryRank(row.best_victory_rank) ||
+    row.best_efficiency_percent === null ||
+    row.best_avg_remaining_fuel_kg === null ||
+    row.best_total_fuel_burned_kg === null ||
+    row.best_elapsed_time_s === null ||
+    row.best_submitted_at === null
+  ) {
+    return null;
+  }
+  return {
+    victoryRank: row.best_victory_rank,
+    efficiencyPercent: row.best_efficiency_percent,
+    averageRemainingFuelKg: row.best_avg_remaining_fuel_kg,
+    totalFuelBurnedKg: row.best_total_fuel_burned_kg,
+    elapsedTimeS: row.best_elapsed_time_s,
+    submittedAtIso: row.best_submitted_at,
+  };
 }
 
 function normalizeSessionCode(raw: string): string {
@@ -321,7 +370,7 @@ export class LessonStore {
         );
       }
 
-      const crafts = this.generateUniqueCrafts(session.id);
+      const { seed, crafts } = this.generateUniqueCrafts(session.id);
       const pin = generatePin();
       const progression = createInitialMissionProgression();
       const result = this.db
@@ -341,10 +390,10 @@ export class LessonStore {
       const teamId = Number(result.lastInsertRowid);
 
       const insertLeague = this.db.prepare(
-        'INSERT INTO team_leagues (team_id, league, craft_json) VALUES (?, ?, ?)',
+        'INSERT INTO team_leagues (team_id, league, seed, craft_json) VALUES (?, ?, ?, ?)',
       );
       for (const league of LEAGUES) {
-        insertLeague.run(teamId, league, JSON.stringify(crafts[league]));
+        insertLeague.run(teamId, league, seed, JSON.stringify(crafts[league]));
       }
 
       const token = this.issueToken('team', teamId);
@@ -432,10 +481,152 @@ export class LessonStore {
     return draft;
   }
 
+  submitTestSeries(
+    teamId: number,
+    league: string,
+    rawBody: unknown,
+  ): TeamTestSeriesSubmissionResponse {
+    if (!isLeague(league)) {
+      throw new LessonError(404, 'Неизвестная Лига');
+    }
+    if (!isPlainObject(rawBody)) {
+      throw new LessonError(400, 'Ожидается JSON-объект');
+    }
+
+    const team = this.db
+      .prepare('SELECT id, session_id, created_at FROM teams WHERE id = ?')
+      .get(teamId) as { id: number; session_id: number; created_at: string } | undefined;
+    if (!team) {
+      throw new LessonError(404, 'Команда не найдена');
+    }
+
+    const session = this.db
+      .prepare('SELECT active FROM lesson_sessions WHERE id = ?')
+      .get(team.session_id) as { active: number } | undefined;
+    if (!session || session.active !== 1) {
+      throw new LessonError(403, 'Сессия урока закрыта. Приём зачётных попыток завершён.');
+    }
+
+    const validation = validateAutopilotProgram(rawBody.program);
+    if (!validation.valid) {
+      throw new LessonError(400, validation.errors.map((e) => e.message).join(' '));
+    }
+
+    const initialRow = this.db
+      .prepare('SELECT seed, craft_json FROM team_leagues WHERE team_id = ? AND league = ?')
+      .get(teamId, league) as { seed: string; craft_json: string } | undefined;
+    if (!initialRow) {
+      throw new LessonError(404, 'Конфигурация Лиги не найдена');
+    }
+
+    const craft = JSON.parse(initialRow.craft_json) as CraftConfig;
+    const scenarios = generateTestSeries(initialRow.seed, league);
+    const result = evaluateTestSeries(validation.program, craft, scenarios);
+
+    const submittedAtMs = this.now();
+    const submittedAtIso = new Date(submittedAtMs).toISOString();
+    const createdAtMs = Date.parse(team.created_at);
+    const elapsedTimeS = Number.isFinite(createdAtMs)
+      ? Math.max(0, Math.round(((submittedAtMs - createdAtMs) / 1000) * 1000) / 1000)
+      : 0;
+
+    return this.transaction(() => {
+      const currentRow = this.db
+        .prepare(
+          `SELECT submissions_count, best_victory_rank, best_efficiency_percent,
+                  best_avg_remaining_fuel_kg, best_total_fuel_burned_kg,
+                  best_elapsed_time_s, best_submitted_at
+           FROM team_leagues WHERE team_id = ? AND league = ?`,
+        )
+        .get(teamId, league) as TeamLeagueRow | undefined;
+      if (!currentRow) {
+        throw new LessonError(404, 'Конфигурация Лиги не найдена');
+      }
+
+      const submissionsCount = currentRow.submissions_count + 1;
+      const existingBest = rowToBestResult(currentRow);
+      let isNewBest = false;
+      let bestResult = existingBest;
+
+      if (result.passed) {
+        const candidate: TeamLeagueBestResult = {
+          victoryRank: result.victoryRank,
+          efficiencyPercent: result.efficiencyPercent,
+          averageRemainingFuelKg: result.averageRemainingFuelKg,
+          totalFuelBurnedKg: result.totalFuelBurnedKg,
+          elapsedTimeS,
+          submittedAtIso,
+        };
+        if (!existingBest || compareLeagueRecords(candidate, existingBest) < 0) {
+          isNewBest = true;
+          bestResult = candidate;
+          this.db
+            .prepare(
+              `UPDATE team_leagues
+               SET submissions_count = ?,
+                   best_victory_rank = ?,
+                   best_efficiency_percent = ?,
+                   best_avg_remaining_fuel_kg = ?,
+                   best_total_fuel_burned_kg = ?,
+                   best_elapsed_time_s = ?,
+                   best_submitted_at = ?
+               WHERE team_id = ? AND league = ?`,
+            )
+            .run(
+              submissionsCount,
+              candidate.victoryRank,
+              candidate.efficiencyPercent,
+              candidate.averageRemainingFuelKg,
+              candidate.totalFuelBurnedKg,
+              candidate.elapsedTimeS,
+              candidate.submittedAtIso,
+              teamId,
+              league,
+            );
+        } else {
+          this.db
+            .prepare('UPDATE team_leagues SET submissions_count = ? WHERE team_id = ? AND league = ?')
+            .run(submissionsCount, teamId, league);
+        }
+      } else {
+        this.db
+          .prepare('UPDATE team_leagues SET submissions_count = ? WHERE team_id = ? AND league = ?')
+          .run(submissionsCount, teamId, league);
+      }
+
+      this.db
+        .prepare(
+          `INSERT INTO submission_attempts
+             (team_id, league, submitted_at, elapsed_time_s, passed, victory_rank, efficiency_percent, failed_scenario_number)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          teamId,
+          league,
+          submittedAtIso,
+          elapsedTimeS,
+          result.passed ? 1 : 0,
+          result.passed ? result.victoryRank : null,
+          result.passed ? result.efficiencyPercent : null,
+          result.passed ? null : result.failedScenario.scenarioNumber,
+        );
+
+      return {
+        result,
+        submissionsCount,
+        isNewBest,
+        bestResult,
+      };
+    });
+  }
+
   // ---- internals ---------------------------------------------------------------------------
 
   /** Picks a craft seed whose Craft Configuration differs from every other Team in the session. */
-  private generateUniqueCrafts(sessionId: number): Record<League, CraftConfig> {
+  private generateUniqueCrafts(sessionId: number): {
+    readonly seed: string;
+    readonly crafts: Record<League, CraftConfig>;
+  } {
     const existing = new Set(
       (
         this.db
@@ -455,9 +646,12 @@ export class LessonStore {
         continue;
       }
       return {
-        cadets,
-        engineers: generateCraftConfig(seed, 'engineers'),
-        testers: generateCraftConfig(seed, 'testers'),
+        seed,
+        crafts: {
+          cadets,
+          engineers: generateCraftConfig(seed, 'engineers'),
+          testers: generateCraftConfig(seed, 'testers'),
+        },
       };
     }
     throw new LessonError(500, 'Не удалось подобрать уникальную Конфигурацию аппарата');
@@ -474,11 +668,17 @@ export class LessonStore {
       .prepare('SELECT code, title FROM lesson_sessions WHERE id = ?')
       .get(team.session_id) as { code: string; title: string };
     const leagueRows = this.db
-      .prepare('SELECT league, craft_json, draft_json, draft_updated_at FROM team_leagues WHERE team_id = ?')
+      .prepare(
+        `SELECT league, craft_json, draft_json, draft_updated_at,
+                best_victory_rank, best_efficiency_percent, best_avg_remaining_fuel_kg,
+                best_total_fuel_burned_kg, best_elapsed_time_s, best_submitted_at
+         FROM team_leagues WHERE team_id = ?`,
+      )
       .all(teamId) as unknown as TeamLeagueRow[];
 
     const crafts = {} as Record<League, CraftConfig>;
     const drafts: Partial<Record<League, TeamAutopilotDraft>> = {};
+    const bestResults: Partial<Record<League, TeamLeagueBestResult>> = {};
     for (const row of leagueRows) {
       if (!isLeague(row.league)) {
         continue;
@@ -487,12 +687,17 @@ export class LessonStore {
       if (row.draft_json) {
         drafts[row.league] = JSON.parse(row.draft_json) as TeamAutopilotDraft;
       }
+      const best = rowToBestResult(row);
+      if (best) {
+        bestResults[row.league] = best;
+      }
     }
 
     const state: TeamStateSnapshot = {
       progression: JSON.parse(team.progression_json) as MissionProgression,
       selectedLeague: isLeague(team.selected_league) ? team.selected_league : 'cadets',
       drafts,
+      bestResults,
     };
 
     return {

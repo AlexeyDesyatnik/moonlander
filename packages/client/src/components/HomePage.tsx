@@ -1,7 +1,9 @@
 import {
   LEAGUE_DESCRIPTORS,
+  VICTORY_RANK_LABELS,
   type CraftConfig,
   type League,
+  type TeamLeagueBestResult,
   type TeamSessionPayload,
 } from '@moonlander/shared';
 import { LeagueSelectionCards } from './LeagueSwitcher.js';
@@ -17,6 +19,7 @@ export interface HomeTeamInfo {
 interface HomePageProps {
   readonly craft: CraftConfig;
   readonly team: HomeTeamInfo | null;
+  readonly bestResult?: TeamLeagueBestResult | null;
   readonly onSelectLeague: (league: League) => void;
   readonly onStartFlight: () => void;
   readonly onTeamEntered: (payload: TeamSessionPayload, pin: string) => void;
@@ -26,6 +29,7 @@ interface HomePageProps {
 export function HomePage({
   craft,
   team,
+  bestResult = null,
   onSelectLeague,
   onStartFlight,
   onTeamEntered,
@@ -54,6 +58,16 @@ export function HomePage({
             <span className="badge badge--amber">
               Тренажёр → Управление с Земли → Автопилот
             </span>
+            {bestResult && (
+              <span
+                className={`badge ${
+                  bestResult.victoryRank === 'return_to_earth' ? 'badge--green' : 'badge--amber'
+                }`}
+              >
+                Лучший зачёт: {VICTORY_RANK_LABELS[bestResult.victoryRank]} · КПД{' '}
+                {bestResult.efficiencyPercent.toFixed(1)}%
+              </span>
+            )}
           </div>
 
           {team ? (
