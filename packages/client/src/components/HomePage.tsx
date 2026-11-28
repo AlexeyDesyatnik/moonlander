@@ -36,7 +36,8 @@ export function HomePage({
           <div>
             <h2>Выберите соревновательную Лигу</h2>
             <p className="league-section-hint">
-              Лигу можно свободно переключить в любой момент полёта или разработки Автопилота.
+              Конфигурация Посадочного модуля едина во всех трёх Лигах — переключайте Лигу в любой
+              момент, чтобы сравнить управление одним и тем же аппаратом при росте реализма физики.
             </p>
           </div>
 
@@ -47,13 +48,13 @@ export function HomePage({
 
           <div className="craft-preview-strip" aria-label="Сводка Конфигурации аппарата">
             <span>
-              <strong>Конфигурация аппарата ({descriptor.name}):</strong> сухая масса{' '}
+              <strong>Ваш Посадочный модуль (един для всех Лиг):</strong> сухая масса{' '}
               {craft.dryMassKg} кг · топливо {craft.initialFuelKg} кг (Резерв возврата{' '}
-              {craft.returnReserveFuelKg} кг) · F_max {craft.maxThrustN} Н · порог ≤{' '}
-              {craft.softLandingMaxSpeedMs} м/с
+              {craft.returnReserveFuelKg} кг) · F_max {craft.maxThrustN} Н · порог в «
+              {descriptor.name}» ≤ {craft.softLandingMaxSpeedMs} м/с
               {craft.maxThrustRateNPerS !== null
                 ? ` · набор/сброс ±${craft.maxThrustRateNPerS} Н/с · мин. тяга ${craft.minThrottlePercent}%`
-                : ''}
+                : ' · отклик тяги мгновенный'}
             </span>
           </div>
 

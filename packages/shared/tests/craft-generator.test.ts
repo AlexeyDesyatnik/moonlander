@@ -152,6 +152,38 @@ describe('Seam 1: Deterministic CraftConfig generator', () => {
     }
   });
 
+  it('keeps identical physical craft parameters across all three leagues for the same seed while varying realism rules', () => {
+    const cadet = generateCraftConfig('session-7-team-vega', 'cadets');
+    const engineer = generateCraftConfig('session-7-team-vega', 'engineers');
+    const tester = generateCraftConfig('session-7-team-vega', 'testers');
+
+    for (const other of [engineer, tester]) {
+      expect(other.dryMassKg).toBe(cadet.dryMassKg);
+      expect(other.initialFuelKg).toBe(cadet.initialFuelKg);
+      expect(other.maxThrustN).toBe(cadet.maxThrustN);
+      expect(other.specificFuelConsumptionKgPerNs).toBe(cadet.specificFuelConsumptionKgPerNs);
+      expect(other.gravityMs2).toBe(cadet.gravityMs2);
+      expect(other.returnReserveFuelKg).toBe(cadet.returnReserveFuelKg);
+    }
+
+    expect(getNominalInitialConditions('engineers')).toEqual(
+      getNominalInitialConditions('cadets'),
+    );
+    expect(getNominalInitialConditions('testers')).toEqual(
+      getNominalInitialConditions('cadets'),
+    );
+
+    expect([
+      cadet.softLandingMaxSpeedMs,
+      engineer.softLandingMaxSpeedMs,
+      tester.softLandingMaxSpeedMs,
+    ]).toEqual([5, 2, 1]);
+    expect([cadet.minThrottlePercent, engineer.minThrottlePercent]).toEqual([0, 0]);
+    expect(tester.minThrottlePercent).toBeGreaterThanOrEqual(18);
+    expect([cadet.maxThrustRateNPerS, engineer.maxThrustRateNPerS]).toEqual([null, null]);
+    expect(tester.maxThrustRateNPerS).not.toBeNull();
+  });
+
   it('deterministically generates identical configs for the same (seed, league) and distinct configs across seeds', () => {
     for (const league of leagues) {
       const first = generateCraftConfig('session-7-team-vega', league);
