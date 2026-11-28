@@ -1,0 +1,38 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOST: 0.0.0.0
+      DATABASE_PATH: /data/moonlander.db
+      ORGANIZER_PASSWORD: ${ORGANIZER_PASSWORD:?Укажите ORGANIZER_PASSWORD в файле .env}
+    volumes:
+      - moonlander_data:/data
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      MOONLANDER_DOMAIN: ${MOONLANDER_DOMAIN:?Укажите MOONLANDER_DOMAIN в файле .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  moonlander_data:
+  caddy_data:
+  caddy_config:

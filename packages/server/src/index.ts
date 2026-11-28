@@ -10,6 +10,25 @@ async function main(): Promise<void> {
   if (!organizerPassword) {
     app.log.warn('ORGANIZER_PASSWORD is not set: the teacher panel login is disabled');
   }
+
+  let shuttingDown = false;
+  const shutdown = (signal: NodeJS.Signals) => {
+    if (shuttingDown) {
+      return;
+    }
+    shuttingDown = true;
+    app.log.info({ signal }, 'Shutting down Moonlander server');
+    app
+      .close()
+      .then(() => process.exit(0))
+      .catch((err: unknown) => {
+        app.log.error(err, 'Error during shutdown');
+        process.exit(1);
+      });
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
+
   await app.listen({ port, host });
 }
 

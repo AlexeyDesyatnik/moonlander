@@ -1,0 +1,13 @@
+.git
+.agents
+node_modules
+**/node_modules
+**/dist
+*.tsbuildinfo
+.env
+*.db
+*.db-wal
+*.db-shm
+coverage
+playwright-report
+test-results

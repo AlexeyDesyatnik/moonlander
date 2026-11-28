@@ -6,3 +6,5 @@ dist/
 *.db-wal
 *.db-shm
 coverage/
+playwright-report/
+test-results/

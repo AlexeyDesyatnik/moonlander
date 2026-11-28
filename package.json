@@ -9,14 +9,16 @@
   ],
   "scripts": {
     "build": "npm run build --workspace=@moonlander/shared && npm run build --workspace=@moonlander/client && npm run build --workspace=@moonlander/server",
-    "typecheck": "npm run typecheck --workspace=@moonlander/shared && npm run typecheck --workspace=@moonlander/server && npm run typecheck --workspace=@moonlander/client",
+    "typecheck": "npm run typecheck --workspace=@moonlander/shared && npm run typecheck --workspace=@moonlander/server && npm run typecheck --workspace=@moonlander/client && tsc -p e2e/tsconfig.json --noEmit",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "test:watch": "vitest",
     "dev:server": "npm run dev --workspace=@moonlander/server",
     "dev:client": "npm run dev --workspace=@moonlander/client",
     "start": "npm run start --workspace=@moonlander/server"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "typescript": "^5.8.2",
     "vitest": "^3.1.1"
   }
