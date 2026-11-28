@@ -34,7 +34,7 @@ interface RequestOptions {
   readonly keepalive?: boolean;
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function fetchChecked(path: string, options: RequestOptions = {}): Promise<Response> {
   const headers: Record<string, string> = {};
   if (options.body !== undefined) {
     headers['content-type'] = 'application/json';
@@ -55,25 +55,32 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     throw new ApiError(0, NETWORK_ERROR_MESSAGE);
   }
 
+  if (!response.ok) {
+    let message = `Ошибка сервера (${response.status})`;
+    try {
+      const payload: unknown = await response.json();
+      if (typeof payload === 'object' && payload !== null && 'error' in payload) {
+        message = String((payload as { error: unknown }).error);
+      }
+    } catch {
+      // Non-JSON body (e.g. a proxy error page): fall through to status fallback.
+    }
+    throw new ApiError(response.status, message);
+  }
+
+  return response;
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await fetchChecked(path, options);
   if (response.status === 204) {
     return undefined as T;
   }
-
-  let payload: unknown = null;
   try {
-    payload = await response.json();
+    return (await response.json()) as T;
   } catch {
-    // Non-JSON body (e.g. a proxy error page): fall through to a generic message.
+    throw new ApiError(response.status, `Ошибка сервера (${response.status})`);
   }
-
-  if (!response.ok) {
-    const message =
-      typeof payload === 'object' && payload !== null && 'error' in payload
-        ? String((payload as { error: unknown }).error)
-        : `Ошибка сервера (${response.status})`;
-    throw new ApiError(response.status, message);
-  }
-  return payload as T;
 }
 
 // ---- teacher panel ---------------------------------------------------------------------------
@@ -216,29 +223,7 @@ async function downloadAuthenticatedCsv(
   token: string,
   filename: string,
 ): Promise<void> {
-  let response: Response;
-  try {
-    response = await fetch(path, {
-      method: 'GET',
-      headers: { authorization: `Bearer ${token}` },
-    });
-  } catch {
-    throw new ApiError(0, NETWORK_ERROR_MESSAGE);
-  }
-
-  if (!response.ok) {
-    let message = `Ошибка сервера (${response.status})`;
-    try {
-      const payload: unknown = await response.json();
-      if (typeof payload === 'object' && payload !== null && 'error' in payload) {
-        message = String((payload as { error: unknown }).error);
-      }
-    } catch {
-      // Non-JSON error response; keep status fallback.
-    }
-    throw new ApiError(response.status, message);
-  }
-
+  const response = await fetchChecked(path, { token });
   const blob = await response.blob();
   const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement('a');

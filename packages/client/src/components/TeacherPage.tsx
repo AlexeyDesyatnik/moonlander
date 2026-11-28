@@ -25,7 +25,7 @@ import {
   setLessonSessionActive,
   teacherLogin,
 } from '../api/lessonApi.js';
-import { LeaderboardTable } from './LeaderboardTable.js';
+import { LeaderboardTable, LeagueCountTabs } from './LeaderboardTable.js';
 
 const TEACHER_TOKEN_KEY = 'moonlander:teacher-token:v1';
 const TEACHER_POLL_MS = 4000;
@@ -608,27 +608,13 @@ export function TeacherPage() {
                   <div className="teacher-lb-preview">
                     <div className="teacher-detail-header">
                       <h3>Публичный лидерборд урока (предпросмотр)</h3>
-                      <div className="lb-league-tabs" role="tablist" aria-label="Лиги предпросмотра">
-                        {LEAGUES.map((leagueId) => {
-                          const descriptor = LEAGUE_DESCRIPTORS[leagueId];
-                          const active = previewLeague === leagueId;
-                          return (
-                            <button
-                              key={leagueId}
-                              type="button"
-                              role="tab"
-                              aria-selected={active}
-                              className={`lb-league-tab ${active ? 'lb-league-tab--active' : ''}`}
-                              onClick={() => setPreviewLeague(leagueId)}
-                            >
-                              <span>{descriptor.name}</span>
-                              <span className="league-pill-limit">
-                                {sessionLeaderboard.leagues[leagueId].length}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
+                      <LeagueCountTabs
+                        selectedLeague={previewLeague}
+                        leagues={sessionLeaderboard.leagues}
+                        onSelectLeague={setPreviewLeague}
+                        ariaLabel="Лиги предпросмотра"
+                        showSpeedLimit={false}
+                      />
                     </div>
                     <LeaderboardTable
                       entries={sessionLeaderboard.leagues[previewLeague]}

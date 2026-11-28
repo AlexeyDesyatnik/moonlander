@@ -836,68 +836,39 @@ export class LessonStore {
       failed_scenario_number: number | null;
     }
 
-    const teamRows = (
-      onlyTeamId !== undefined
-        ? this.db
-            .prepare('SELECT * FROM teams WHERE session_id = ? AND id = ?')
-            .all(sessionId, onlyTeamId)
-        : this.db
-            .prepare('SELECT * FROM teams WHERE session_id = ? ORDER BY id ASC')
-            .all(sessionId)
-    ) as unknown as TeamRow[];
+    const teamFilter = onlyTeamId ?? null;
+    const teamRows = this.db
+      .prepare('SELECT * FROM teams WHERE session_id = ? AND (? IS NULL OR id = ?) ORDER BY id ASC')
+      .all(sessionId, teamFilter, teamFilter) as unknown as TeamRow[];
 
     if (teamRows.length === 0) {
       return [];
     }
 
-    const leagueRows = (
-      onlyTeamId !== undefined
-        ? this.db
-            .prepare(
-              `SELECT team_id, league, submissions_count,
-                      best_victory_rank, best_efficiency_percent, best_avg_remaining_fuel_kg,
-                      best_total_fuel_burned_kg, best_elapsed_time_s, best_submitted_at
-               FROM team_leagues WHERE team_id = ?`,
-            )
-            .all(onlyTeamId)
-        : this.db
-            .prepare(
-              `SELECT tl.team_id, tl.league, tl.submissions_count,
-                      tl.best_victory_rank, tl.best_efficiency_percent, tl.best_avg_remaining_fuel_kg,
-                      tl.best_total_fuel_burned_kg, tl.best_elapsed_time_s, tl.best_submitted_at
-               FROM team_leagues tl
-               JOIN teams t ON t.id = tl.team_id
-               WHERE t.session_id = ?`,
-            )
-            .all(sessionId)
-    ) as unknown as TeacherLeagueRow[];
+    const leagueRows = this.db
+      .prepare(
+        `SELECT tl.team_id, tl.league, tl.submissions_count,
+                tl.best_victory_rank, tl.best_efficiency_percent, tl.best_avg_remaining_fuel_kg,
+                tl.best_total_fuel_burned_kg, tl.best_elapsed_time_s, tl.best_submitted_at
+         FROM team_leagues tl
+         JOIN teams t ON t.id = tl.team_id
+         WHERE t.session_id = ? AND (? IS NULL OR tl.team_id = ?)`,
+      )
+      .all(sessionId, teamFilter, teamFilter) as unknown as TeacherLeagueRow[];
 
-    const submissionRows = (
-      onlyTeamId !== undefined
-        ? this.db
-            .prepare(
-              `SELECT sa.team_id, sa.league, sa.submitted_at, sa.passed,
-                      sa.victory_rank, sa.efficiency_percent, sa.failed_scenario_number
-               FROM submission_attempts sa
-               WHERE sa.team_id = ?
-                 AND sa.id = (
-                   SELECT MAX(sa2.id) FROM submission_attempts sa2 WHERE sa2.team_id = sa.team_id
-                 )`,
-            )
-            .all(onlyTeamId)
-        : this.db
-            .prepare(
-              `SELECT sa.team_id, sa.league, sa.submitted_at, sa.passed,
-                      sa.victory_rank, sa.efficiency_percent, sa.failed_scenario_number
-               FROM submission_attempts sa
-               JOIN teams t ON t.id = sa.team_id
-               WHERE t.session_id = ?
-                 AND sa.id = (
-                   SELECT MAX(sa2.id) FROM submission_attempts sa2 WHERE sa2.team_id = sa.team_id
-                 )`,
-            )
-            .all(sessionId)
-    ) as unknown as LastSubmissionRow[];
+    const submissionRows = this.db
+      .prepare(
+        `SELECT sa.team_id, sa.league, sa.submitted_at, sa.passed,
+                sa.victory_rank, sa.efficiency_percent, sa.failed_scenario_number
+         FROM submission_attempts sa
+         JOIN teams t ON t.id = sa.team_id
+         WHERE t.session_id = ?
+           AND (? IS NULL OR sa.team_id = ?)
+           AND sa.id = (
+             SELECT MAX(sa2.id) FROM submission_attempts sa2 WHERE sa2.team_id = sa.team_id
+           )`,
+      )
+      .all(sessionId, teamFilter, teamFilter) as unknown as LastSubmissionRow[];
 
     const leaguesByTeam = new Map<number, TeacherLeagueRow[]>();
     for (const row of leagueRows) {

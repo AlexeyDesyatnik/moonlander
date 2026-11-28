@@ -6,6 +6,7 @@ import {
   type SessionLeaderboardResponse,
 } from '@moonlander/shared';
 import { fetchSessionLeaderboard } from '../api/lessonApi.js';
+import { formatClockTime } from '../utils/format.js';
 import { LeaderboardTable } from './LeaderboardTable.js';
 
 interface ProjectorPageProps {
@@ -20,13 +21,6 @@ function readInitialLeague(): League {
     return raw as League;
   }
   return 'cadets';
-}
-
-function formatSyncTime(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? ''
-    : date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 export function ProjectorPage({ sessionCode }: ProjectorPageProps) {
@@ -97,7 +91,7 @@ export function ProjectorPage({ sessionCode }: ProjectorPageProps) {
             </span>
             {data && (
               <span className="badge">
-                Обновлено: {formatSyncTime(data.generatedAtIso)}
+                Обновлено: {formatClockTime(data.generatedAtIso)}
               </span>
             )}
           </div>
@@ -120,7 +114,7 @@ export function ProjectorPage({ sessionCode }: ProjectorPageProps) {
             className="btn btn--secondary"
             href={`/leaderboard?session=${encodeURIComponent(normalizedCode)}`}
           >
-            ← К табло недели
+            ← К табло урока
           </a>
         </div>
       </header>

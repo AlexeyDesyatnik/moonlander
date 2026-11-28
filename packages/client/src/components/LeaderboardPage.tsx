@@ -13,7 +13,8 @@ import {
   fetchWeekLeaderboard,
 } from '../api/lessonApi.js';
 import { loadStoredTeamSession } from '../api/teamSessionStorage.js';
-import { LeaderboardTable } from './LeaderboardTable.js';
+import { formatClockTime } from '../utils/format.js';
+import { LeaderboardTable, LeagueCountTabs } from './LeaderboardTable.js';
 
 type LeaderboardMode = 'week' | 'session';
 
@@ -37,13 +38,6 @@ function readQueryState(): {
     sessionCode: rawSession,
     league,
   };
-}
-
-function formatTime(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? ''
-    : date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 export function LeaderboardPage() {
@@ -264,31 +258,14 @@ export function LeaderboardPage() {
           {myTeam && (
             <span className="badge badge--green">Ваша Команда: «{myTeam.name}»</span>
           )}
-          {updatedAtIso && <span className="badge">Обновлено: {formatTime(updatedAtIso)}</span>}
+          {updatedAtIso && <span className="badge">Обновлено: {formatClockTime(updatedAtIso)}</span>}
         </div>
 
-        <div className="lb-league-tabs" role="tablist" aria-label="Выбор Лиги">
-          {LEAGUES.map((leagueId) => {
-            const descriptor = LEAGUE_DESCRIPTORS[leagueId];
-            const active = selectedLeague === leagueId;
-            const count = currentLeagues ? currentLeagues[leagueId].length : 0;
-            return (
-              <button
-                key={leagueId}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={`lb-league-tab ${active ? 'lb-league-tab--active' : ''}`}
-                onClick={() => setSelectedLeague(leagueId)}
-              >
-                <span>{descriptor.name}</span>
-                <span className="league-pill-limit">
-                  ≤{descriptor.softLandingMaxSpeedMs} м/с · {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <LeagueCountTabs
+          selectedLeague={selectedLeague}
+          leagues={currentLeagues}
+          onSelectLeague={setSelectedLeague}
+        />
 
         <p className="lb-criteria-note">
           Места распределяются строго по убыванию <strong>Ранга победы</strong> (

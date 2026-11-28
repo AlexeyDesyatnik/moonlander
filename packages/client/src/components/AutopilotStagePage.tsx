@@ -23,6 +23,7 @@ import {
   type BlocklyWorkspaceState,
   type WorkspaceExtractionResult,
 } from '../autopilot/serializer.js';
+import { formatClockTime } from '../utils/format.js';
 import { AutopilotBlockEditor } from './AutopilotBlockEditor.js';
 import { CraftPassportCard } from './CraftPassportCard.js';
 import { LeagueTopbarSwitch } from './LeagueSwitcher.js';
@@ -57,18 +58,6 @@ const EMPTY_PROGRAM: AutopilotProgram = {
   statements: [],
 };
 
-function formatSavedTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return '';
-  }
-  return date.toLocaleTimeString('ru-RU', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-}
-
 export function AutopilotStagePage({
   craft,
   progression,
@@ -96,7 +85,7 @@ export function AutopilotStagePage({
   const [programRevision, setProgramRevision] = useState<number>(0);
   const [isDraftSaved, setIsDraftSaved] = useState<boolean>(() => initialDraft.isPersisted);
   const [lastSavedAt, setLastSavedAt] = useState<string>(() =>
-    initialDraft.isPersisted ? formatSavedTime(initialDraft.updatedAtIso) : '',
+    initialDraft.isPersisted ? formatClockTime(initialDraft.updatedAtIso) : '',
   );
   const [showPassport, setShowPassport] = useState<boolean>(false);
   const [activeInputHint, setActiveInputHint] = useState<string | null>(null);
@@ -116,7 +105,7 @@ export function AutopilotStagePage({
         const saved = saveAutopilotDraft(craft.league, nextExtraction.program, blocklyState);
         onDraftSaved?.(craft.league, nextExtraction.program, blocklyState);
         setIsDraftSaved(true);
-        setLastSavedAt(formatSavedTime(saved.updatedAtIso));
+        setLastSavedAt(formatClockTime(saved.updatedAtIso));
         setProgramRevision((rev) => rev + 1);
       }
     },
@@ -131,7 +120,7 @@ export function AutopilotStagePage({
       setEditorState(nextBlocklyState);
       setEditorVersion((v) => v + 1);
       setIsDraftSaved(true);
-      setLastSavedAt(formatSavedTime(saved.updatedAtIso));
+      setLastSavedAt(formatClockTime(saved.updatedAtIso));
       setProgramRevision((rev) => rev + 1);
     },
     [craft.league, onDraftSaved],

@@ -1,10 +1,53 @@
 import {
+  LEAGUES,
   LEAGUE_DESCRIPTORS,
   VICTORY_RANK_LABELS,
   formatElapsedDuration,
   type LeaderboardEntry,
   type League,
+  type LeagueLeaderboards,
 } from '@moonlander/shared';
+
+interface LeagueCountTabsProps {
+  readonly selectedLeague: League;
+  readonly leagues: LeagueLeaderboards | null | undefined;
+  readonly onSelectLeague: (league: League) => void;
+  readonly ariaLabel?: string;
+  readonly showSpeedLimit?: boolean;
+}
+
+export function LeagueCountTabs({
+  selectedLeague,
+  leagues,
+  onSelectLeague,
+  ariaLabel = 'Выбор Лиги',
+  showSpeedLimit = true,
+}: LeagueCountTabsProps) {
+  return (
+    <div className="lb-league-tabs" role="tablist" aria-label={ariaLabel}>
+      {LEAGUES.map((leagueId) => {
+        const descriptor = LEAGUE_DESCRIPTORS[leagueId];
+        const active = selectedLeague === leagueId;
+        const count = leagues ? leagues[leagueId].length : 0;
+        return (
+          <button
+            key={leagueId}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            className={`lb-league-tab ${active ? 'lb-league-tab--active' : ''}`}
+            onClick={() => onSelectLeague(leagueId)}
+          >
+            <span>{descriptor.name}</span>
+            <span className="league-pill-limit">
+              {showSpeedLimit ? `≤${descriptor.softLandingMaxSpeedMs} м/с · ${count}` : count}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 interface LeaderboardTableProps {
   readonly entries: readonly LeaderboardEntry[];
