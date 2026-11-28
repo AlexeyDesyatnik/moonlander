@@ -2,8 +2,40 @@ import { useEffect, useRef, useState } from 'react';
 import { EARTH_MOON_DISTANCE_KM } from '@moonlander/shared';
 import { prepareHiDpiCanvas } from '../utils/canvas.js';
 
-const ANIMATION_DURATION_S = 5.5;
-const IGNITION_START_S = 0.7;
+const ANIMATION_DURATION_S = 6.0;
+const IGNITION_START_S = 0.85;
+const SPOOL_START_S = 0.35;
+
+interface AscentSample {
+  readonly x: number;
+  readonly y: number;
+  readonly headingAngle: number;
+}
+
+function sampleAscentCurve(
+  s: number,
+  padX: number,
+  groundY: number,
+  endX: number,
+  endY: number,
+): AscentSample {
+  const dxTotal = endX - padX;
+  const dyTotal = groundY - endY;
+  const arcLift = 26;
+  const oneMinusS = 1 - s;
+
+  const x = padX + dxTotal * (s * s * s * (1.4 - 0.4 * s));
+  const dxDs = dxTotal * (4.2 * s * s - 1.6 * s * s * s);
+  const y =
+    groundY -
+    dyTotal * (1 - Math.pow(oneMinusS, 2.4)) -
+    arcLift * s * s * oneMinusS;
+  const dyDs =
+    -2.4 * dyTotal * Math.pow(oneMinusS, 1.4) - arcLift * (2 * s - 3 * s * s);
+
+  const headingAngle = s <= 1e-5 ? 0 : Math.atan2(dyDs, dxDs) + Math.PI / 2;
+  return { x, y, headingAngle };
+}
 
 const RETURN_STARS: ReadonlyArray<readonly [number, number, number]> = [
   [0.06, 0.14, 1.2],
@@ -30,8 +62,13 @@ function drawLanderSilhouette(
   scale: number,
   thrustFactor: number,
   elapsedS: number,
+  alpha: number,
 ): void {
+  if (alpha <= 0.005) {
+    return;
+  }
   ctx.save();
+  ctx.globalAlpha = alpha;
   ctx.translate(x, y);
   ctx.rotate(angleRad);
   ctx.scale(scale, scale);
@@ -236,60 +273,128 @@ export function ReturnToEarthCanvas() {
       ctx.fillRect(padX - 42, groundY - 6, 8, 4);
       ctx.fillRect(padX + 34, groundY - 6, 8, 4);
 
-      // Trajectory arc from pad toward Earth
-      const flightProgress = Math.max(
-        0,
-        Math.min(1, (elapsedS - IGNITION_START_S) / (ANIMATION_DURATION_S - IGNITION_START_S)),
-      );
-      const eased = flightProgress * flightProgress * (3 - 2 * flightProgress);
-      const ctrlX = padX + (earthX - padX) * 0.28;
-      const ctrlY = groundY - (groundY - earthY) * 0.85;
+      // Trajectory arc from pad toward Earth (C^2 vertical liftoff -> smooth gravity turn)
+      const endX = earthX - earthR * 0.35;
+      const endY = earthY + earthR * 0.08;
+      const tau =
+        elapsedS <= IGNITION_START_S
+          ? 0
+          : Math.min(1, (elapsedS - IGNITION_START_S) / (ANIMATION_DURATION_S - IGNITION_START_S));
+      const s = tau === 0 ? 0 : Math.pow(tau, 2.1) * (1.7 - 0.7 * tau);
 
       ctx.save();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
       ctx.setLineDash([5, 5]);
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.moveTo(padX, groundY);
-      ctx.quadraticCurveTo(ctrlX, ctrlY, earthX, earthY);
+      const guideSteps = 48;
+      for (let k = 0; k <= guideSteps; k += 1) {
+        const pt = sampleAscentCurve(k / guideSteps, padX, groundY, endX, endY);
+        if (k === 0) {
+          ctx.moveTo(pt.x, pt.y);
+        } else {
+          ctx.lineTo(pt.x, pt.y);
+        }
+      }
       ctx.stroke();
       ctx.restore();
 
-      // Evaluate position & tangent along quadratic Bezier
-      const u = 1 - eased;
-      const craftX = u * u * padX + 2 * u * eased * ctrlX + eased * eased * earthX;
-      const craftY = u * u * groundY + 2 * u * eased * ctrlY + eased * eased * earthY;
-      const dx = 2 * u * (ctrlX - padX) + 2 * eased * (earthX - ctrlX);
-      const dy = 2 * u * (ctrlY - groundY) + 2 * eased * (earthY - ctrlY);
-      const headingAngle = flightProgress > 0.02 ? Math.atan2(dy, dx) + Math.PI / 2 : 0;
-      const scale = 1 - 0.62 * eased;
+      // Perspective shrink & smoothstep fade-out into deep space near Earth
+      const scale = Math.max(0.12, 1 - 0.88 * Math.pow(s, 0.85));
+      const fadeT = Math.max(0, Math.min(1, (s - 0.68) / 0.28));
+      const craftAlpha = 1 - fadeT * fadeT * (3 - 2 * fadeT);
 
-      // Pad ignition glow
-      if (elapsedS >= IGNITION_START_S - 0.15 && flightProgress < 0.4) {
-        const glowAlpha = Math.max(0, 0.65 * (1 - flightProgress / 0.4));
-        const glow = ctx.createRadialGradient(padX, groundY - 6, 4, padX, groundY - 6, 62);
-        glow.addColorStop(0, `rgba(251, 146, 60, ${glowAlpha})`);
+      // Soft glowing exhaust wake along traversed segment
+      if (s > 0.01 && craftAlpha > 0.01) {
+        const sTail = Math.max(0, s - 0.22);
+        const tailPt = sampleAscentCurve(sTail, padX, groundY, endX, endY);
+        const headPt = sampleAscentCurve(s, padX, groundY, endX, endY);
+        const wakeGrad = ctx.createLinearGradient(tailPt.x, tailPt.y, headPt.x, headPt.y);
+        wakeGrad.addColorStop(0, 'rgba(251, 146, 60, 0)');
+        wakeGrad.addColorStop(1, `rgba(253, 186, 116, ${0.42 * craftAlpha})`);
+        ctx.save();
+        ctx.strokeStyle = wakeGrad;
+        ctx.lineWidth = Math.max(1.5, 4 * scale);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        const wakeSteps = 20;
+        for (let k = 0; k <= wakeSteps; k += 1) {
+          const sk = sTail + ((s - sTail) * k) / wakeSteps;
+          const pt = sampleAscentCurve(sk, padX, groundY, endX, endY);
+          if (k === 0) {
+            ctx.moveTo(pt.x, pt.y);
+          } else {
+            ctx.lineTo(pt.x, pt.y);
+          }
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Pad ignition glow & drifting lunar dust puffs during spool-up and early climb
+      if (elapsedS >= SPOOL_START_S && s < 0.28) {
+        const spoolProgress = Math.min(1, (elapsedS - SPOOL_START_S) / (IGNITION_START_S - SPOOL_START_S));
+        const blastAlpha =
+          s === 0 ? 0.65 * spoolProgress : Math.max(0, 0.65 * (1 - s / 0.28));
+        const glow = ctx.createRadialGradient(padX, groundY - 6, 4, padX, groundY - 6, 68);
+        glow.addColorStop(0, `rgba(251, 146, 60, ${blastAlpha})`);
         glow.addColorStop(1, 'rgba(251, 146, 60, 0)');
         ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(padX, groundY - 6, 62, 0, Math.PI * 2);
+        ctx.arc(padX, groundY - 6, 68, 0, Math.PI * 2);
+        ctx.fill();
+
+        const dustSpan = 18 + 54 * Math.min(1, (elapsedS - SPOOL_START_S) / 1.4);
+        const dustAlpha = 0.26 * blastAlpha;
+        ctx.fillStyle = `rgba(203, 213, 225, ${dustAlpha})`;
+        ctx.beginPath();
+        ctx.ellipse(padX - dustSpan, groundY - 3, 20 + dustSpan * 0.25, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(padX + dustSpan, groundY - 3, 20 + dustSpan * 0.25, 5, 0, 0, Math.PI * 2);
         ctx.fill();
       }
 
+      // Arrival pulse ring around Earth as the craft vanishes into orbit
+      if (s > 0.82) {
+        const pulseT = Math.min(1, (s - 0.82) / 0.18);
+        const ringAlpha = 0.55 * Math.sin(pulseT * Math.PI * 0.85);
+        const ringRadius = earthR * (1.1 + 0.55 * pulseT);
+        ctx.save();
+        ctx.strokeStyle = `rgba(110, 231, 183, ${Math.max(0.12, ringAlpha)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(earthX, earthY, ringRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const craftPose = sampleAscentCurve(s, padX, groundY, endX, endY);
       const thrustFactor =
         elapsedS < IGNITION_START_S
-          ? Math.max(0, (elapsedS - (IGNITION_START_S - 0.2)) / 0.2) * 0.4
-          : Math.max(0.25, 1 - flightProgress * 0.55);
+          ? Math.max(0, (elapsedS - SPOOL_START_S) / (IGNITION_START_S - SPOOL_START_S)) * 0.5
+          : Math.max(0.3, 1 - s * 0.55);
 
-      drawLanderSilhouette(ctx, craftX, craftY, headingAngle, scale, thrustFactor, elapsedS);
+      drawLanderSilhouette(
+        ctx,
+        craftPose.x,
+        craftPose.y,
+        craftPose.headingAngle,
+        scale,
+        thrustFactor,
+        elapsedS,
+        craftAlpha,
+      );
 
       // Status caption
       const statusText =
         elapsedS < IGNITION_START_S
-          ? 'Резерв возврата подтверждён · Запуск двигателя возврата…'
-          : flightProgress < 0.96
-            ? 'Старт с Луны! Курс — Земля'
-            : 'Посадочный модуль на курсе возвращения к Земле!';
+          ? 'Резерв возврата подтверждён · Запуск маршевого двигателя…'
+          : s < 0.18
+            ? 'Вертикальный подъём со стартовой площадки…'
+            : s < 0.94
+              ? 'Гравитационный разворот · Курс — Земля'
+              : 'Посадочный модуль ушёл на траекторию возвращения к Земле!';
       ctx.fillStyle = '#bbf7d0';
       ctx.font = '700 12px system-ui, sans-serif';
       ctx.textAlign = 'left';
