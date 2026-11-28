@@ -344,6 +344,8 @@ export function EarthControlFlightPage({
             oneWayDelayS={earthFlight.oneWayDelayS}
             commandQueue={earthFlight.commandQueue}
             telemetryQueue={earthFlight.telemetryQueue}
+            isPaused={isPaused}
+            isFinished={isFinished}
             isComparisonMode={Boolean(activeComparisonSample)}
           />
 
@@ -497,18 +499,33 @@ export function EarthControlFlightPage({
                     {showComparison ? '✓ Призрак включён' : 'Включить «призрак» сравнения'}
                   </button>
                   {showComparison && (
-                    <button
-                      type="button"
-                      className="btn btn--secondary btn--small"
-                      onClick={() => {
-                        if (!isReplaying && clampedReplayIndex >= maxHistoryIndex) {
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--small"
+                        onClick={() => {
+                          setIsReplaying(false);
                           setReplayIndex(0);
-                        }
-                        setIsReplaying((r) => !r);
-                      }}
-                    >
-                      {isReplaying ? 'Пауза повтора' : '▶ Воспроизвести повтор'}
-                    </button>
+                        }}
+                      >
+                        ↺ В начало
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--small"
+                        onClick={() => {
+                          if (!isReplaying) {
+                            const trueEndIdx = findFirstTrueEndIndex(earthFlight);
+                            if (clampedReplayIndex >= trueEndIdx || maxHistoryIndex - clampedReplayIndex <= 20) {
+                              setReplayIndex(0);
+                            }
+                          }
+                          setIsReplaying((r) => !r);
+                        }}
+                      >
+                        {isReplaying ? 'Пауза повтора' : '▶ Воспроизвести повтор'}
+                      </button>
+                    </>
                   )}
                 </div>
               </div>

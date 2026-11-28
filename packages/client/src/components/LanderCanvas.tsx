@@ -96,6 +96,21 @@ function drawGhostLander(
   ctx.fill();
   ctx.stroke();
 
+  // Ghost crash burst visual (matching primary crash rays in ghost cyan style)
+  if (ghostState.outcome.kind === 'hard_crash') {
+    ctx.save();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.9)';
+    ctx.lineWidth = 2;
+    for (const angle of [-2.6, -2.0, -1.5, -1.1, -0.5]) {
+      ctx.beginPath();
+      ctx.moveTo(centerX, feetY - 4);
+      ctx.lineTo(centerX + Math.cos(angle) * 34, feetY - 4 + Math.sin(angle) * 34);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // Ghost callout tag on the right side
   ctx.setLineDash([]);
   const tagX = centerX + 36;
@@ -110,7 +125,9 @@ function drawGhostLander(
   ctx.fillStyle = '#22d3ee';
   ctx.font = '700 11px ui-monospace, Consolas, monospace';
   ctx.textAlign = 'left';
-  ctx.fillText(tag, tagX, tagY - 2);
+  const ghostHeader =
+    ghostState.outcome.kind === 'hard_crash' ? `${tag} (удар)` : tag;
+  ctx.fillText(ghostHeader, tagX, tagY - 2);
   ctx.font = '10px ui-monospace, Consolas, monospace';
   ctx.fillStyle = '#a5f3fc';
   ctx.fillText(

@@ -1,0 +1,26 @@
+# Manual Testing Workflow
+
+## Why a white screen happens after rebuilding `packages/client`
+
+In production/built mode (`npm start`), Fastify registers `@fastify/static` with `wildcard: false` in `packages/server/src/app.ts`. That option scans `packages/client/dist` **once when the server starts** and creates static routes only for the filenames present at startup.
+
+When `npm run build` (or `vite build`) runs while `npm start` is still alive:
+1. Vite replaces `packages/client/dist/assets/index-<oldhash>.js` with `index-<newhash>.js` and updates `index.html`.
+2. The already-running Fastify process has no route for `/assets/index-<newhash>.js`.
+3. Requests for the new JS/CSS bundle hit the SPA `setNotFoundHandler`, which returns `index.html` instead of JavaScript — producing a blank white screen in the browser.
+
+## Required steps when making fixes during manual testing
+
+### Option A — Built server (`npm start`, port `3000`)
+
+Whenever you edit code while `npm start` is running:
+1. **Stop** the running `npm start` background task.
+2. **Rebuild** (`npm run build`, or the affected workspaces in order: `@moonlander/shared` → `@moonlander/client` / `@moonlander/server`).
+3. **Start** `npm start` again (outside the sandbox on Windows so the user's browser can reach `http://localhost:3000`).
+4. Ask the user to refresh (`Ctrl+F5` if a bad response was cached).
+
+### Option B — Live dev servers (for rapid UI iteration)
+
+Run both dev servers so Vite serves updated modules via HMR without static route staleness:
+- `npm run dev:server` (API on `http://localhost:3000`)
+- `npm run dev:client` (Vite dev server with HMR)
