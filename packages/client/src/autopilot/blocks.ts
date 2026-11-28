@@ -98,6 +98,73 @@ export const ARITHMETIC_OPTIONS: ReadonlyArray<readonly [string, ArithmeticOpera
 
 let blocksRegistered = false;
 
+const numberFieldHintListeners = new WeakMap<
+  Blockly.Workspace,
+  (hint: string | null) => void
+>();
+
+export function registerNumberFieldHintListener(
+  workspace: Blockly.Workspace,
+  listener: (hint: string | null) => void,
+): () => void {
+  numberFieldHintListeners.set(workspace, listener);
+  return () => {
+    if (numberFieldHintListeners.get(workspace) === listener) {
+      numberFieldHintListeners.delete(workspace);
+    }
+  };
+}
+
+function notifyNumberFieldHint(workspace: Blockly.Workspace | null, hint: string | null): void {
+  if (!workspace) {
+    return;
+  }
+  numberFieldHintListeners.get(workspace)?.(hint);
+}
+
+function formatInvalidNumberHint(raw: string): string {
+  if (raw.length === 0) {
+    return 'Числовой блок не может быть пустым — введите число (например: 0, 10, 2.5).';
+  }
+  if (raw.includes(',')) {
+    return `«${raw}» не распознано как число: для дробных чисел используйте точку «.» вместо запятой.`;
+  }
+  if (/[A-Za-zА-Яа-яЁё_]/.test(raw)) {
+    return `«${raw}» нельзя ввести в числовой блок (он принимает только числа). Чтобы подставить датчик (h, v, m...) или выражение, перетащите блок из «Датчики» или «ƒ Блок формулы» (раздел «Формулы и арифметика»).`;
+  }
+  return `«${raw}» не является корректным числом.`;
+}
+
+class MoonlanderNumberField extends Blockly.FieldNumber {
+  static override fromJson(options: Blockly.FieldNumberFromJsonConfig): MoonlanderNumberField {
+    return new MoonlanderNumberField(
+      options.value,
+      options.min,
+      options.max,
+      options.precision,
+      undefined,
+      options,
+    );
+  }
+
+  protected override doValueInvalid_(invalidValue: unknown, fireChangeEvent?: boolean): void {
+    super.doValueInvalid_(invalidValue, fireChangeEvent);
+    if (this.isBeingEdited_) {
+      notifyNumberFieldHint(this.workspace_, formatInvalidNumberHint(String(invalidValue ?? '').trim()));
+    }
+  }
+
+  protected override doValueUpdate_(newValue: number): void {
+    super.doValueUpdate_(newValue);
+    notifyNumberFieldHint(this.workspace_, null);
+  }
+
+  protected override widgetDispose_(): void {
+    super.widgetDispose_();
+    notifyNumberFieldHint(this.workspace_, null);
+  }
+}
+
 export const MOONLANDER_BLOCKLY_THEME = Blockly.Theme.defineTheme('moonlander-dark', {
   name: 'moonlander-dark',
   base: Blockly.Themes.Classic,
@@ -187,6 +254,8 @@ export function ensureMoonlanderBlocksRegistered(): void {
   Blockly.Msg['CONTROLS_IF_ELSE_TITLE_ELSE'] = 'ИНАЧЕ';
   Blockly.Msg['CONTROLS_IF_HELPURL'] = '';
 
+  Blockly.fieldRegistry.register('field_ml_number', MoonlanderNumberField);
+
   Blockly.defineBlocksWithJsonArray([
     {
       type: 'ml_set_throttle',
@@ -274,14 +343,14 @@ export function ensureMoonlanderBlocksRegistered(): void {
       message0: '%1',
       args0: [
         {
-          type: 'field_number',
+          type: 'field_ml_number',
           name: 'NUM',
           value: 0,
         },
       ],
       output: 'Number',
       style: 'math_blocks',
-      tooltip: 'Числовая константа.',
+      tooltip: 'Числовая константа (только числа; для датчиков и выражений используйте «Датчики» или «ƒ Блок формулы»).',
       helpUrl: '',
     },
     {
@@ -454,6 +523,15 @@ function numberShadow(value: number) {
   };
 }
 
+function formulaShadow(expression: string) {
+  return {
+    shadow: {
+      type: 'ml_formula',
+      fields: { EXPR: expression },
+    },
+  };
+}
+
 export const MOONLANDER_TOOLBOX: Blockly.utils.toolbox.ToolboxDefinition = {
   kind: 'categoryToolbox',
   contents: [
@@ -591,7 +669,7 @@ export const MOONLANDER_TOOLBOX: Blockly.utils.toolbox.ToolboxDefinition = {
           kind: 'block',
           type: 'ml_set_memory',
           fields: { SLOT: 'mem1' },
-          inputs: { VALUE: numberShadow(0) },
+          inputs: { VALUE: formulaShadow('0') },
         },
         {
           kind: 'block',

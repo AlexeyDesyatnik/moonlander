@@ -18,7 +18,7 @@ describe('Seam 1: Formula Block parser, validator, and evaluator', () => {
     // Right-associative power: 2^3^2 = 2^9 = 512, (2^3)^2 = 64
     expect(evaluateFormula('2^3^2', {}).value).toBe(512);
     expect(evaluateFormula('(2^3)^2', {}).value).toBe(64);
-    // Unary minus precedence with power (matches math and Python **): -2^2 = -4, (-2)^2 = 4, 2^-3 = 0.125
+    // Unary minus precedence with power (standard math convention): -2^2 = -4, (-2)^2 = 4, 2^-3 = 0.125
     expect(evaluateFormula('-2^2', {}).value).toBe(-4);
     expect(evaluateFormula('(-2)^2', {}).value).toBe(4);
     expect(evaluateFormula('2^-3', {}).value).toBeCloseTo(0.125, 12);

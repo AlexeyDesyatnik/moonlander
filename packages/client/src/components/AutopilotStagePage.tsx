@@ -25,7 +25,6 @@ import { CraftPassportCard } from './CraftPassportCard.js';
 import { LeagueTopbarSwitch } from './LeagueSwitcher.js';
 import { MissionStageBar } from './MissionStageBar.js';
 import { ProvingGroundPanel } from './ProvingGroundPanel.js';
-import { PythonPreviewPanel } from './PythonPreviewPanel.js';
 
 interface AutopilotStagePageProps {
   readonly craft: CraftConfig;
@@ -76,7 +75,7 @@ export function AutopilotStagePage({
     initialDraft.isPersisted ? formatSavedTime(initialDraft.updatedAtIso) : '',
   );
   const [showPassport, setShowPassport] = useState<boolean>(false);
-  const [showPythonPreview, setShowPythonPreview] = useState<boolean>(false);
+  const [activeInputHint, setActiveInputHint] = useState<string | null>(null);
 
   const handleWorkspaceChange = useCallback(
     (
@@ -177,15 +176,6 @@ export function AutopilotStagePage({
             <div className="constructor-actions">
               <button
                 type="button"
-                className={`btn btn--small ${showPythonPreview ? 'btn--cyan' : 'btn--secondary'}`}
-                onClick={() => setShowPythonPreview((prev) => !prev)}
-                aria-expanded={showPythonPreview}
-                title="Показать или скрыть предпросмотр эквивалентного кода на Python (только чтение)"
-              >
-                {showPythonPreview ? 'Скрыть Python' : 'Как это выглядит на Python'}
-              </button>
-              <button
-                type="button"
                 className="btn btn--secondary btn--small"
                 onClick={handleResetToStarter}
                 title="Загрузить стартовый шаблон Автопилота для текущей Лиги"
@@ -214,32 +204,22 @@ export function AutopilotStagePage({
             </span>
           </div>
 
-          {extraction.errors.length > 0 && (
+          {(activeInputHint || extraction.errors.length > 0) && (
             <div className="constructor-errors" role="alert">
+              {activeInputHint && <div>⚠ {activeInputHint}</div>}
               {extraction.errors.map((err, idx) => (
                 <div key={`${idx}-${err}`}>⚠ {err}</div>
               ))}
             </div>
           )}
 
-          <div
-            className={`constructor-body ${showPythonPreview ? 'constructor-body--with-python' : ''}`}
-          >
-            <div className="constructor-canvas-wrap">
-              <AutopilotBlockEditor
-                key={`${craft.league}-${editorVersion}`}
-                initialBlocklyState={editorState}
-                onWorkspaceChange={handleWorkspaceChange}
-              />
-            </div>
-
-            {showPythonPreview && (
-              <PythonPreviewPanel
-                program={extraction.program}
-                programValid={extraction.valid}
-                onCollapse={() => setShowPythonPreview(false)}
-              />
-            )}
+          <div className="constructor-canvas-wrap">
+            <AutopilotBlockEditor
+              key={`${craft.league}-${editorVersion}`}
+              initialBlocklyState={editorState}
+              onWorkspaceChange={handleWorkspaceChange}
+              onInputHintChange={setActiveInputHint}
+            />
           </div>
         </section>
 

@@ -4,6 +4,7 @@ import {
   MOONLANDER_BLOCKLY_THEME,
   MOONLANDER_TOOLBOX,
   ensureMoonlanderBlocksRegistered,
+  registerNumberFieldHintListener,
 } from '../autopilot/blocks.js';
 import {
   extractAutopilotFromWorkspace,
@@ -18,15 +19,19 @@ interface AutopilotBlockEditorProps {
     blocklyState: BlocklyWorkspaceState,
     isUserEdit: boolean,
   ) => void;
+  readonly onInputHintChange?: (hint: string | null) => void;
 }
 
 export function AutopilotBlockEditor({
   initialBlocklyState,
   onWorkspaceChange,
+  onInputHintChange,
 }: AutopilotBlockEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const onChangeRef = useRef(onWorkspaceChange);
   onChangeRef.current = onWorkspaceChange;
+  const onInputHintRef = useRef(onInputHintChange);
+  onInputHintRef.current = onInputHintChange;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -102,6 +107,9 @@ export function AutopilotBlockEditor({
     };
 
     workspace.addChangeListener(listener);
+    const unregisterHintListener = registerNumberFieldHintListener(workspace, (hint) => {
+      onInputHintRef.current?.(hint);
+    });
 
     let observer: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
@@ -112,6 +120,8 @@ export function AutopilotBlockEditor({
     }
 
     return () => {
+      onInputHintRef.current?.(null);
+      unregisterHintListener();
       observer?.disconnect();
       workspace.removeChangeListener(listener);
       workspace.dispose();
