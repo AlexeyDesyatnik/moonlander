@@ -1,0 +1,565 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ALTITUDE_CEILING_MULTIPLIER,
+  DEFAULT_FREE_FLIGHT_CADET_CRAFT,
+  DEFAULT_FREE_FLIGHT_INITIAL_CONDITIONS,
+  EARTH_MOON_DISTANCE_KM,
+  MAX_FLIGHT_TIME_S,
+  ONE_WAY_LIGHT_DELAY_S,
+  ROUND_TRIP_LIGHT_DELAY_S,
+  SIMULATION_DT_S,
+  createEarthControlFlight,
+  isStageUnlocked,
+  stepEarthControlFlight,
+  type EarthControlFlightState,
+  type FlightOutcome,
+  type MissionProgression,
+  type MissionStage,
+} from '@moonlander/shared';
+import { CraftPassportCard } from './CraftPassportCard.js';
+import { EarthMoonLink } from './EarthMoonLink.js';
+import { LanderCanvas } from './LanderCanvas.js';
+import {
+  KeyboardControlsCard,
+  ManualThrottleBox,
+  describeDescentSpeed,
+  useManualThrottleShortcuts,
+} from './ManualFlightControls.js';
+import { MissionStageBar } from './MissionStageBar.js';
+import { TelemetryCharts, type TelemetryPoint } from './TelemetryCharts.js';
+
+interface EarthControlFlightPageProps {
+  readonly progression: MissionProgression;
+  readonly onSelectStage: (stage: MissionStage) => void;
+  readonly onAttemptCompleted: (outcome: FlightOutcome) => void;
+  readonly onExitToHome: () => void;
+}
+
+function findFirstTrueEndIndex(earthFlight: EarthControlFlightState): number {
+  const idx = earthFlight.history.findIndex(
+    (sample) => sample.trueState.outcome.kind !== 'in_flight',
+  );
+  return idx >= 0 ? idx : Math.max(0, earthFlight.history.length - 1);
+}
+
+export function EarthControlFlightPage({
+  progression,
+  onSelectStage,
+  onAttemptCompleted,
+  onExitToHome,
+}: EarthControlFlightPageProps) {
+  const craft = DEFAULT_FREE_FLIGHT_CADET_CRAFT;
+  const initialConditions = DEFAULT_FREE_FLIGHT_INITIAL_CONDITIONS;
+
+  const [earthFlight, setEarthFlight] = useState<EarthControlFlightState>(() =>
+    createEarthControlFlight(craft, initialConditions),
+  );
+  const [commandedThrottle, setCommandedThrottle] = useState<number>(0);
+  const [isPaused, setIsPaused] = useState<boolean>(false);
+  const [attemptNumber, setAttemptNumber] = useState<number>(
+    () => progression.earthControlAttempts + 1,
+  );
+
+  // Post-flight ghost comparison state
+  const [showComparison, setShowComparison] = useState<boolean>(false);
+  const [replayIndex, setReplayIndex] = useState<number>(0);
+  const [isReplaying, setIsReplaying] = useState<boolean>(false);
+
+  const earthFlightRef = useRef<EarthControlFlightState>(earthFlight);
+  const inFlightRef = useRef<boolean>(true);
+  const throttleRef = useRef<number>(commandedThrottle);
+  const pausedRef = useRef<boolean>(isPaused);
+  const attemptRecordedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    throttleRef.current = commandedThrottle;
+  }, [commandedThrottle]);
+
+  useEffect(() => {
+    pausedRef.current = isPaused;
+  }, [isPaused]);
+
+  useEffect(() => {
+    inFlightRef.current = earthFlight.status === 'in_flight';
+    if (earthFlight.status === 'finished' && !attemptRecordedRef.current) {
+      attemptRecordedRef.current = true;
+      onAttemptCompleted(earthFlight.trueState.outcome);
+    }
+  }, [earthFlight.status, earthFlight.trueState.outcome, onAttemptCompleted]);
+
+  const handleRestart = useCallback(() => {
+    const fresh = createEarthControlFlight(craft, initialConditions);
+    earthFlightRef.current = fresh;
+    inFlightRef.current = true;
+    throttleRef.current = 0;
+    pausedRef.current = false;
+    attemptRecordedRef.current = false;
+    setEarthFlight(fresh);
+    setCommandedThrottle(0);
+    setIsPaused(false);
+    setShowComparison(false);
+    setReplayIndex(0);
+    setIsReplaying(false);
+    setAttemptNumber((n) => n + 1);
+  }, [craft, initialConditions]);
+
+  const handleToggleComparison = useCallback(() => {
+    setShowComparison((prev) => {
+      const next = !prev;
+      if (next) {
+        setReplayIndex(findFirstTrueEndIndex(earthFlightRef.current));
+        setIsReplaying(false);
+      } else {
+        setIsReplaying(false);
+      }
+      return next;
+    });
+  }, []);
+
+  // Fixed-step real-time Earth Control simulation loop (0.1 s step)
+  useEffect(() => {
+    let rafId = 0;
+    let lastTimestampMs: number | null = null;
+    let accumulatorS = 0;
+
+    const tick = (timestampMs: number) => {
+      if (lastTimestampMs === null) {
+        lastTimestampMs = timestampMs;
+      }
+      const deltaS = Math.min(0.25, Math.max(0, (timestampMs - lastTimestampMs) / 1000));
+      lastTimestampMs = timestampMs;
+
+      if (!pausedRef.current && earthFlightRef.current.status === 'in_flight') {
+        accumulatorS += deltaS;
+        let stepped = false;
+
+        while (accumulatorS >= SIMULATION_DT_S && earthFlightRef.current.status === 'in_flight') {
+          earthFlightRef.current = stepEarthControlFlight(
+            earthFlightRef.current,
+            craft,
+            throttleRef.current,
+          );
+          accumulatorS -= SIMULATION_DT_S;
+          stepped = true;
+        }
+
+        if (stepped) {
+          inFlightRef.current = earthFlightRef.current.status === 'in_flight';
+          setEarthFlight(earthFlightRef.current);
+        }
+      } else {
+        accumulatorS = 0;
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [craft]);
+
+  // Post-flight ghost comparison replay playback (1x real time)
+  useEffect(() => {
+    if (!showComparison || !isReplaying) {
+      return;
+    }
+    const maxIndex = Math.max(0, earthFlight.history.length - 1);
+    const intervalId = window.setInterval(() => {
+      setReplayIndex((idx) => {
+        if (idx >= maxIndex) {
+          setIsReplaying(false);
+          return maxIndex;
+        }
+        return idx + 1;
+      });
+    }, SIMULATION_DT_S * 1000);
+
+    return () => window.clearInterval(intervalId);
+  }, [showComparison, isReplaying, earthFlight.history.length]);
+
+  useManualThrottleShortcuts(inFlightRef, setCommandedThrottle, handleRestart);
+
+  const isFinished = earthFlight.status === 'finished';
+  const autopilotUnlocked = isStageUnlocked(progression, 'autopilot');
+  const maxHistoryIndex = Math.max(0, earthFlight.history.length - 1);
+  const clampedReplayIndex = Math.max(0, Math.min(maxHistoryIndex, replayIndex));
+  const activeComparisonSample =
+    isFinished && showComparison ? earthFlight.history[clampedReplayIndex]! : null;
+
+  // During flight, instruments strictly display ONLY Earth's delayed telemetry!
+  const displayedState = activeComparisonSample
+    ? activeComparisonSample.earthObservedState
+    : earthFlight.earthObservedState;
+  const displayedGhostState = activeComparisonSample ? activeComparisonSample.trueState : null;
+  const displayedClockS = activeComparisonSample
+    ? activeComparisonSample.earthTimeS
+    : earthFlight.earthTimeS;
+
+  const earthChartHistory = useMemo<readonly TelemetryPoint[]>(
+    () =>
+      earthFlight.history.map((sample) => ({
+        timeS: sample.earthTimeS,
+        altitudeM: sample.earthObservedState.altitudeM,
+        descentSpeedMs: sample.earthObservedState.descentSpeedMs,
+        thrustN: sample.earthObservedState.actualThrustN,
+      })),
+    [earthFlight.history],
+  );
+
+  const trueChartHistory = useMemo<readonly TelemetryPoint[] | null>(() => {
+    if (!isFinished || !showComparison) {
+      return null;
+    }
+    return earthFlight.history.map((sample) => ({
+      timeS: sample.earthTimeS,
+      altitudeM: sample.trueState.altitudeM,
+      descentSpeedMs: sample.trueState.descentSpeedMs,
+      thrustN: sample.trueState.actualThrustN,
+    }));
+  }, [isFinished, showComparison, earthFlight.history]);
+
+  const fuelPercent = craft.initialFuelKg > 0 ? (displayedState.fuelKg / craft.initialFuelKg) * 100 : 0;
+  const reservePercent =
+    craft.initialFuelKg > 0 ? (craft.returnReserveFuelKg / craft.initialFuelKg) * 100 : 0;
+  const { speedClass, speedDirection } = describeDescentSpeed(displayedState.descentSpeedMs, craft);
+
+  const finalOutcome = earthFlight.earthObservedState.outcome;
+
+  const renderOutcomeActions = (emphasizeGhost: boolean) => (
+    <div className="outcome-actions">
+      <button
+        type="button"
+        className={`btn btn--small ${emphasizeGhost ? 'btn--amber' : 'btn--secondary'}`}
+        onClick={handleToggleComparison}
+      >
+        Включить «призрак» сравнения
+      </button>
+      <button type="button" className="btn btn--secondary btn--small" onClick={handleRestart}>
+        Новая попытка (R)
+      </button>
+      {autopilotUnlocked && (
+        <button
+          type="button"
+          className="btn btn--primary btn--small"
+          onClick={() => onSelectStage('autopilot')}
+        >
+          К «Автопилоту» →
+        </button>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="flight-shell">
+      <header className="topbar">
+        <div className="topbar-left">
+          <span className="topbar-title">Moonlander</span>
+          <span className="badge badge--cyan">Свободный полёт</span>
+          <span className="badge">Лига: Курсанты</span>
+          <span className="badge">Попытка #{attemptNumber}</span>
+        </div>
+        <MissionStageBar progression={progression} onSelectStage={onSelectStage} />
+        <div className="topbar-actions">
+          {!isFinished && (
+            <button
+              type="button"
+              className="btn btn--secondary btn--small"
+              onClick={() => setIsPaused((p) => !p)}
+            >
+              {isPaused ? 'Продолжить' : 'Пауза'}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn--secondary btn--small"
+            onClick={handleRestart}
+          >
+            Новая попытка
+          </button>
+          <button
+            type="button"
+            className="btn btn--secondary btn--small"
+            onClick={onExitToHome}
+          >
+            На главную
+          </button>
+        </div>
+      </header>
+
+      <main className="flight-grid">
+        <div className="left-column">
+          <CraftPassportCard craft={craft} />
+
+          {isFinished ? (
+            <section className="panel light-speed-card" aria-label="Физический вывод о скорости света">
+              <div className="badge-row">
+                <span className="badge badge--cyan">Скорость света</span>
+                <span className="badge badge--amber">
+                  ~{ROUND_TRIP_LIGHT_DELAY_S.toFixed(1)} с отклик
+                </span>
+              </div>
+              <h2 className="panel-title">Почему нужен бортовой Автопилот?</h2>
+              <p className="light-speed-text">
+                Расстояние до Луны — <strong>{EARTH_MOON_DISTANCE_KM.toLocaleString('ru-RU')} км</strong>.
+                Даже со скоростью света (~300 000 км/с) телеметрия идёт до Земли{' '}
+                <strong>~{ONE_WAY_LIGHT_DELAY_S.toFixed(1)} с</strong>, а команда тяги обратно — ещё{' '}
+                <strong>~{ONE_WAY_LIGHT_DELAY_S.toFixed(1)} с</strong>.
+              </p>
+              <p className="light-speed-text">
+                За суммарные <strong>~{ROUND_TRIP_LIGHT_DELAY_S.toFixed(1)} с</strong> Посадочный
+                модуль успевает сильно изменить высоту и Скорость спуска. Чтобы садиться точно и
+                экономно, решения должен принимать <strong>Автопилот</strong> прямо на борту без
+                задержки сигнала.
+              </p>
+              {progression.earthControlAttempts <= 1 && (
+                <p className="light-speed-hint">
+                  Рекомендуем сделать 1–2 попытки или включить «призрак» сравнения — либо сразу
+                  перейти к этапу «Автопилот».
+                </p>
+              )}
+              {autopilotUnlocked && (
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={() => onSelectStage('autopilot')}
+                >
+                  Перейти к этапу «Автопилот» →
+                </button>
+              )}
+            </section>
+          ) : (
+            <KeyboardControlsCard
+              title="Управление с Земли (задержка ~2.6 с)"
+              note="Приборы показывают состояние Посадочного модуля с опозданием 1.3 с, а команда тяги доходит до двигателя ещё через 1.3 с."
+            />
+          )}
+        </div>
+
+        <section
+          className="panel panel--grow center-column"
+          aria-label="Сцена спуска с задержкой скорости света"
+        >
+          <EarthMoonLink
+            earthTimeS={displayedClockS}
+            oneWayDelayS={earthFlight.oneWayDelayS}
+            commandQueue={earthFlight.commandQueue}
+            telemetryQueue={earthFlight.telemetryQueue}
+            isComparisonMode={Boolean(activeComparisonSample)}
+          />
+
+          <div className="scene-wrapper">
+            <LanderCanvas
+              state={displayedState}
+              craft={craft}
+              ghostState={displayedGhostState}
+              primaryTag="Показания Земли (−1.3 с)"
+              ghostTag="Реально на Луне"
+            />
+
+            {!isFinished && (
+              <div className="delay-live-pill" aria-live="polite">
+                Телеметрия Земли · задержка −{ONE_WAY_LIGHT_DELAY_S.toFixed(1)} с
+              </div>
+            )}
+
+            {isFinished && !showComparison && finalOutcome.kind === 'soft_landing' && (
+              <section className="outcome-overlay outcome-overlay--soft" role="status">
+                <div>
+                  <h2 className="outcome-title">Мягкая посадка с задержкой 2.6 с!</h2>
+                  <p className="outcome-details">
+                    Касание: <strong>{finalOutcome.touchdownSpeedMs.toFixed(2)} м/с</strong> ·
+                    Топливо: <strong>{finalOutcome.remainingFuelKg.toFixed(1)} кг</strong> ·
+                    Посадка на Луне: <strong>{earthFlight.trueState.timeS.toFixed(1)} с</strong>{' '}
+                    (сигнал на Земле: {earthFlight.earthTimeS.toFixed(1)} с)
+                  </p>
+                </div>
+                {renderOutcomeActions(false)}
+              </section>
+            )}
+
+            {isFinished && !showComparison && finalOutcome.kind === 'hard_crash' && (
+              <section className="outcome-overlay outcome-overlay--crash" role="status">
+                <div>
+                  <h2 className="outcome-title">Жёсткий удар — сигнал пришёл с задержкой 1.3 с</h2>
+                  <p className="outcome-details">
+                    Скорость спуска: <strong>{finalOutcome.touchdownSpeedMs.toFixed(2)} м/с</strong>{' '}
+                    (порог ≤ {finalOutcome.maxAllowedSpeedMs} м/с) · Удар на Луне:{' '}
+                    <strong>{earthFlight.trueState.timeS.toFixed(1)} с</strong> (Земля узнала в{' '}
+                    {earthFlight.earthTimeS.toFixed(1)} с)
+                  </p>
+                </div>
+                {renderOutcomeActions(true)}
+              </section>
+            )}
+
+            {isFinished && !showComparison && finalOutcome.kind === 'out_of_bounds' && (
+              <section className="outcome-overlay outcome-overlay--oob" role="status">
+                <div>
+                  <h2 className="outcome-title">Уход с траектории</h2>
+                  <p className="outcome-details">
+                    {finalOutcome.reason === 'altitude_ceiling'
+                      ? `Превышен потолок высоты (${earthFlight.trueState.initialAltitudeM * ALTITUDE_CEILING_MULTIPLIER} м).`
+                      : `Превышен лимит времени манёвра (${MAX_FLIGHT_TIME_S} с).`}
+                  </p>
+                </div>
+                {renderOutcomeActions(true)}
+              </section>
+            )}
+          </div>
+
+          <div className="instruments-strip">
+            <div className="metric-card">
+              <div className="metric-label">Высота h (Земля)</div>
+              <div className="metric-value">{displayedState.altitudeM.toFixed(1)} м</div>
+              {displayedGhostState ? (
+                <div className="metric-sub metric-sub--ghost">
+                  Реально: {displayedGhostState.altitudeM.toFixed(1)} м (Δ{' '}
+                  {(displayedGhostState.altitudeM - displayedState.altitudeM).toFixed(1)})
+                </div>
+              ) : (
+                <div className="metric-sub">
+                  Часы Земли: {displayedClockS.toFixed(1)} с (сигнал {displayedState.timeS.toFixed(1)} с)
+                </div>
+              )}
+            </div>
+
+            <div className="metric-card">
+              <div className="metric-label">Скорость спуска v</div>
+              <div className={`metric-value ${speedClass}`}>
+                {displayedState.descentSpeedMs.toFixed(1)} м/с
+              </div>
+              {displayedGhostState ? (
+                <div className="metric-sub metric-sub--ghost">
+                  Реально: {displayedGhostState.descentSpeedMs.toFixed(1)} м/с (Δ{' '}
+                  {(displayedGhostState.descentSpeedMs - displayedState.descentSpeedMs).toFixed(1)})
+                </div>
+              ) : (
+                <div className="metric-sub">{speedDirection}</div>
+              )}
+            </div>
+
+            <div className="metric-card">
+              <div className="metric-label">Топливо m_fuel</div>
+              <div className="metric-value">{displayedState.fuelKg.toFixed(1)} кг</div>
+              {displayedGhostState ? (
+                <div className="metric-sub metric-sub--ghost">
+                  Реально: {displayedGhostState.fuelKg.toFixed(1)} кг
+                </div>
+              ) : (
+                <div className="fuel-bar-track" aria-hidden="true">
+                  <div
+                    className="fuel-bar-fill"
+                    style={{ width: `${Math.max(0, Math.min(100, fuelPercent))}%` }}
+                  />
+                  <div
+                    className="fuel-reserve-marker"
+                    style={{ left: `${Math.max(0, Math.min(100, reservePercent))}%` }}
+                    title={`Резерв возврата: ${craft.returnReserveFuelKg} кг`}
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="metric-card">
+              <div className="metric-label">Тяга F (телеметрия)</div>
+              <div className="metric-value">{displayedState.actualThrustN.toFixed(0)} Н</div>
+              {displayedGhostState ? (
+                <div className="metric-sub metric-sub--ghost">
+                  Реально: {displayedGhostState.actualThrustN.toFixed(0)} Н (
+                  {displayedGhostState.throttlePercent.toFixed(0)}%)
+                </div>
+              ) : (
+                <div className="metric-sub">
+                  {displayedState.fuelKg <= 0 && !isFinished
+                    ? 'Топливо на исходе'
+                    : `${displayedState.throttlePercent.toFixed(0)}% · команда ${commandedThrottle}%`}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {isFinished ? (
+            <div className="comparison-bar" aria-label="Режим сравнения реальной и задержанной траектории">
+              <div className="comparison-bar-top">
+                <div className="comparison-bar-title">
+                  <span className="panel-title">
+                    {showComparison
+                      ? `Сравнение: реальный «призрак» против Земли (t = ${displayedClockS.toFixed(1)} с)`
+                      : 'Попытка завершена — включите «призрак» для разбора задержки'}
+                  </span>
+                </div>
+                <div className="comparison-bar-actions">
+                  <button
+                    type="button"
+                    className={`btn btn--small ${showComparison ? 'btn--cyan' : 'btn--amber'}`}
+                    onClick={handleToggleComparison}
+                  >
+                    {showComparison ? '✓ Призрак включён' : 'Включить «призрак» сравнения'}
+                  </button>
+                  {showComparison && (
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--small"
+                      onClick={() => {
+                        if (!isReplaying && clampedReplayIndex >= maxHistoryIndex) {
+                          setReplayIndex(0);
+                        }
+                        setIsReplaying((r) => !r);
+                      }}
+                    >
+                      {isReplaying ? 'Пауза повтора' : '▶ Воспроизвести повтор'}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {showComparison && (
+                <div className="scrubber-row">
+                  <span className="scrubber-time">0.0 с</span>
+                  <input
+                    type="range"
+                    className="throttle-slider scrubber-slider"
+                    aria-label="Момент времени для сравнения реального положения и показаний Земли"
+                    min={0}
+                    max={maxHistoryIndex}
+                    step={1}
+                    value={clampedReplayIndex}
+                    onChange={(e) => {
+                      setIsReplaying(false);
+                      setReplayIndex(Number(e.target.value));
+                    }}
+                  />
+                  <span className="scrubber-time">{earthFlight.earthTimeS.toFixed(1)} с</span>
+                </div>
+              )}
+            </div>
+          ) : (
+            <ManualThrottleBox
+              sliderId="earth-throttle-slider"
+              label="Команда тяги с Земли (дойдёт до Луны через +1.3 с)"
+              value={commandedThrottle}
+              onChange={setCommandedThrottle}
+            />
+          )}
+        </section>
+
+        <div className="right-column">
+          <TelemetryCharts
+            history={earthChartHistory}
+            ghostHistory={trueChartHistory}
+            cursorTimeS={activeComparisonSample ? activeComparisonSample.earthTimeS : null}
+            panelTitle={
+              showComparison
+                ? 'Сравнение телеметрии (Земля vs Луна)'
+                : 'Телеметрия оператора на Земле (−1.3 с)'
+            }
+            primaryLegend="Земля (−1.3 с)"
+            ghostLegend="Реально на Луне"
+            craft={craft}
+            initialAltitudeM={earthFlight.trueState.initialAltitudeM}
+          />
+        </div>
+      </main>
+    </div>
+  );
+}

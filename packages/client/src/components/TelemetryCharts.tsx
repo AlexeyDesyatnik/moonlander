@@ -11,6 +11,11 @@ export interface TelemetryPoint {
 
 interface TelemetryChartsProps {
   readonly history: readonly TelemetryPoint[];
+  readonly ghostHistory?: readonly TelemetryPoint[] | null;
+  readonly cursorTimeS?: number | null;
+  readonly panelTitle?: string;
+  readonly primaryLegend?: string;
+  readonly ghostLegend?: string;
   readonly craft: CraftConfig;
   readonly initialAltitudeM: number;
 }
@@ -20,7 +25,10 @@ interface SingleChartProps {
   readonly unit: string;
   readonly color: string;
   readonly fillColor?: string;
+  readonly ghostColor?: string;
   readonly points: ReadonlyArray<readonly [number, number]>;
+  readonly ghostPoints?: ReadonlyArray<readonly [number, number]> | null;
+  readonly cursorTimeS?: number | null;
   readonly maxTimeS: number;
   readonly minY: number;
   readonly maxY: number;
@@ -31,12 +39,35 @@ interface SingleChartProps {
   }>;
 }
 
+function findNearestPoint(
+  points: ReadonlyArray<readonly [number, number]>,
+  targetTimeS: number,
+): readonly [number, number] | null {
+  if (points.length === 0) {
+    return null;
+  }
+  let best = points[0]!;
+  let bestDiff = Math.abs(best[0] - targetTimeS);
+  for (let i = 1; i < points.length; i++) {
+    const pt = points[i]!;
+    const diff = Math.abs(pt[0] - targetTimeS);
+    if (diff < bestDiff) {
+      best = pt;
+      bestDiff = diff;
+    }
+  }
+  return best;
+}
+
 function TelemetryChart({
   title,
   unit,
   color,
   fillColor,
+  ghostColor = '#22d3ee',
   points,
+  ghostPoints = null,
+  cursorTimeS = null,
   maxTimeS,
   minY,
   maxY,
@@ -87,12 +118,30 @@ function TelemetryChart({
     ctx.textAlign = 'left';
     ctx.fillText(title, padLeft, 14);
 
-    const latest = points[points.length - 1];
-    if (latest) {
-      ctx.fillStyle = color;
+    const activePrimary =
+      cursorTimeS !== null ? findNearestPoint(points, cursorTimeS) : points[points.length - 1];
+    const activeGhost =
+      ghostPoints && ghostPoints.length > 0
+        ? cursorTimeS !== null
+          ? findNearestPoint(ghostPoints, cursorTimeS)
+          : ghostPoints[ghostPoints.length - 1]
+        : null;
+
+    if (activePrimary) {
       ctx.font = '700 11px ui-monospace, Consolas, monospace';
       ctx.textAlign = 'right';
-      ctx.fillText(`${latest[1].toFixed(1)} ${unit}`, width - padRight, 14);
+      if (activeGhost) {
+        const ghostText = `Реал: ${activeGhost[1].toFixed(1)}`;
+        const primaryText = `Земля: ${activePrimary[1].toFixed(1)} ${unit}`;
+        ctx.fillStyle = color;
+        ctx.fillText(primaryText, width - padRight, 14);
+        const primaryW = ctx.measureText(primaryText).width;
+        ctx.fillStyle = ghostColor;
+        ctx.fillText(`${ghostText} | `, width - padRight - primaryW, 14);
+      } else {
+        ctx.fillStyle = color;
+        ctx.fillText(`${activePrimary[1].toFixed(1)} ${unit}`, width - padRight, 14);
+      }
     }
 
     // Plot frame & Y labels
@@ -133,10 +182,18 @@ function TelemetryChart({
       ctx.fillText(ref.label, padLeft + 4, Math.max(padTop + 10, ry - 3));
     }
 
-    // Series line
-    if (points.length > 0) {
+    const drawPolyline = (
+      series: ReadonlyArray<readonly [number, number]>,
+      strokeColor: string,
+      dashed: boolean,
+      areaFill?: string,
+    ) => {
+      if (series.length === 0) {
+        return;
+      }
+      ctx.save();
       ctx.beginPath();
-      points.forEach(([t, y], idx) => {
+      series.forEach(([t, y], idx) => {
         const px = toX(t);
         const py = toY(Math.max(minY, Math.min(maxY, y)));
         if (idx === 0) {
@@ -145,24 +202,73 @@ function TelemetryChart({
           ctx.lineTo(px, py);
         }
       });
-
-      ctx.strokeStyle = color;
+      if (dashed) {
+        ctx.setLineDash([5, 3]);
+      }
+      ctx.strokeStyle = strokeColor;
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      if (fillColor && points.length > 1) {
-        const last = points[points.length - 1]!;
-        const first = points[0]!;
+      if (areaFill && series.length > 1) {
+        const last = series[series.length - 1]!;
+        const first = series[0]!;
         ctx.lineTo(toX(last[0]), toY(minY));
         ctx.lineTo(toX(first[0]), toY(minY));
         ctx.closePath();
-        ctx.fillStyle = fillColor;
+        ctx.fillStyle = areaFill;
         ctx.fill();
       }
+      ctx.restore();
+    };
+
+    if (ghostPoints) {
+      drawPolyline(ghostPoints, ghostColor, true);
+    }
+    drawPolyline(points, color, false, fillColor);
+
+    // Interactive replay time cursor
+    if (cursorTimeS !== null) {
+      const cx = toX(Math.max(0, Math.min(spanT, cursorTimeS)));
+      ctx.save();
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.55)';
+      ctx.setLineDash([2, 2]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx, padTop);
+      ctx.lineTo(cx, padTop + plotH);
+      ctx.stroke();
+      ctx.restore();
+
+      const drawDot = (pt: readonly [number, number] | null | undefined, dotColor: string) => {
+        if (!pt) {
+          return;
+        }
+        ctx.fillStyle = dotColor;
+        ctx.beginPath();
+        ctx.arc(toX(pt[0]), toY(Math.max(minY, Math.min(maxY, pt[1]))), 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      };
+
+      drawDot(activeGhost, ghostColor);
+      drawDot(activePrimary, color);
     }
 
     ctx.restore();
-  }, [title, unit, color, fillColor, points, maxTimeS, minY, maxY, referenceLines, resizeTick]);
+  }, [
+    title,
+    unit,
+    color,
+    fillColor,
+    ghostColor,
+    points,
+    ghostPoints,
+    cursorTimeS,
+    maxTimeS,
+    minY,
+    maxY,
+    referenceLines,
+    resizeTick,
+  ]);
 
   return (
     <div className="chart-slot">
@@ -171,34 +277,77 @@ function TelemetryChart({
   );
 }
 
-export function TelemetryCharts({ history, craft, initialAltitudeM }: TelemetryChartsProps) {
-  const latestTime = history[history.length - 1]?.timeS ?? 0;
+export function TelemetryCharts({
+  history,
+  ghostHistory = null,
+  cursorTimeS = null,
+  panelTitle = 'Телеметрия в реальном времени',
+  primaryLegend,
+  ghostLegend,
+  craft,
+  initialAltitudeM,
+}: TelemetryChartsProps) {
+  const latestPrimary = history[history.length - 1]?.timeS ?? 0;
+  const latestGhost = ghostHistory?.[ghostHistory.length - 1]?.timeS ?? 0;
+  const latestTime = Math.max(latestPrimary, latestGhost);
   const sharedMaxTimeS = Math.max(30, Math.ceil(latestTime / 10) * 10);
 
   let maxObservedAlt = initialAltitudeM;
   let minObservedSpeed = -5;
   let maxObservedSpeed = 35;
 
-  for (const pt of history) {
-    if (pt.altitudeM > maxObservedAlt) maxObservedAlt = pt.altitudeM;
-    if (pt.descentSpeedMs < minObservedSpeed) minObservedSpeed = pt.descentSpeedMs;
-    if (pt.descentSpeedMs > maxObservedSpeed) maxObservedSpeed = pt.descentSpeedMs;
+  const scan = (list: readonly TelemetryPoint[]) => {
+    for (const pt of list) {
+      if (pt.altitudeM > maxObservedAlt) maxObservedAlt = pt.altitudeM;
+      if (pt.descentSpeedMs < minObservedSpeed) minObservedSpeed = pt.descentSpeedMs;
+      if (pt.descentSpeedMs > maxObservedSpeed) maxObservedSpeed = pt.descentSpeedMs;
+    }
+  };
+
+  scan(history);
+  if (ghostHistory) {
+    scan(ghostHistory);
   }
 
   const altPoints = history.map((p) => [p.timeS, p.altitudeM] as const);
   const speedPoints = history.map((p) => [p.timeS, p.descentSpeedMs] as const);
   const thrustPoints = history.map((p) => [p.timeS, p.thrustN] as const);
 
+  const ghostAltPoints = ghostHistory ? ghostHistory.map((p) => [p.timeS, p.altitudeM] as const) : null;
+  const ghostSpeedPoints = ghostHistory
+    ? ghostHistory.map((p) => [p.timeS, p.descentSpeedMs] as const)
+    : null;
+  const ghostThrustPoints = ghostHistory
+    ? ghostHistory.map((p) => [p.timeS, p.thrustN] as const)
+    : null;
+
   return (
     <section className="panel panel--grow" aria-label="Синхронные графики телеметрии">
-      <h2 className="panel-title">Телеметрия в реальном времени</h2>
+      <div className="charts-header">
+        <h2 className="panel-title">{panelTitle}</h2>
+        {ghostHistory && primaryLegend && ghostLegend && (
+          <div className="chart-legend" aria-label="Легенда сравнения траекторий">
+            <span className="legend-item">
+              <span className="legend-swatch legend-swatch--solid" />
+              {primaryLegend}
+            </span>
+            <span className="legend-item">
+              <span className="legend-swatch legend-swatch--dashed" />
+              {ghostLegend}
+            </span>
+          </div>
+        )}
+      </div>
       <div className="charts-stack">
         <TelemetryChart
           title="Высота h(t)"
           unit="м"
-          color="#38bdf8"
-          fillColor="rgba(56, 189, 248, 0.12)"
+          color={ghostHistory ? '#f59e0b' : '#38bdf8'}
+          fillColor={ghostHistory ? undefined : 'rgba(56, 189, 248, 0.12)'}
+          ghostColor="#22d3ee"
           points={altPoints}
+          ghostPoints={ghostAltPoints}
+          cursorTimeS={cursorTimeS}
           maxTimeS={sharedMaxTimeS}
           minY={0}
           maxY={Math.ceil(maxObservedAlt / 50) * 50}
@@ -206,8 +355,11 @@ export function TelemetryCharts({ history, craft, initialAltitudeM }: TelemetryC
         <TelemetryChart
           title="Скорость спуска v(t)"
           unit="м/с"
-          color="#a78bfa"
+          color={ghostHistory ? '#f59e0b' : '#a78bfa'}
+          ghostColor="#22d3ee"
           points={speedPoints}
+          ghostPoints={ghostSpeedPoints}
+          cursorTimeS={cursorTimeS}
           maxTimeS={sharedMaxTimeS}
           minY={Math.floor(minObservedSpeed / 5) * 5}
           maxY={Math.ceil(maxObservedSpeed / 5) * 5}
@@ -224,8 +376,11 @@ export function TelemetryCharts({ history, craft, initialAltitudeM }: TelemetryC
           title="Тяга F(t)"
           unit="Н"
           color="#f59e0b"
-          fillColor="rgba(245, 158, 11, 0.16)"
+          fillColor={ghostHistory ? undefined : 'rgba(245, 158, 11, 0.16)'}
+          ghostColor="#22d3ee"
           points={thrustPoints}
+          ghostPoints={ghostThrustPoints}
+          cursorTimeS={cursorTimeS}
           maxTimeS={sharedMaxTimeS}
           minY={0}
           maxY={craft.maxThrustN}

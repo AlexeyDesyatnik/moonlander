@@ -9,6 +9,9 @@ import { prepareHiDpiCanvas } from '../utils/canvas.js';
 interface LanderCanvasProps {
   readonly state: FlightState;
   readonly craft: CraftConfig;
+  readonly ghostState?: FlightState | null;
+  readonly primaryTag?: string;
+  readonly ghostTag?: string;
 }
 
 const STARS: ReadonlyArray<readonly [number, number, number]> = [
@@ -28,7 +31,104 @@ const STARS: ReadonlyArray<readonly [number, number, number]> = [
   [0.31, 0.36, 1.2],
 ];
 
-export function LanderCanvas({ state, craft }: LanderCanvasProps) {
+function drawGhostLander(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  feetY: number,
+  ghostState: FlightState,
+  craft: CraftConfig,
+  tag: string,
+) {
+  const bodyBottomY = feetY - 14;
+  const thrustRatio = craft.maxThrustN > 0 ? ghostState.actualThrustN / craft.maxThrustN : 0;
+
+  ctx.save();
+
+  // Translucent cyan exhaust plume proportional to true thrust
+  if (thrustRatio > 0.001) {
+    const maxPlumeLength = 74;
+    const plumeLength = thrustRatio * maxPlumeLength;
+    const nozzleY = bodyBottomY + 5;
+    const grad = ctx.createLinearGradient(centerX, nozzleY, centerX, nozzleY + plumeLength);
+    grad.addColorStop(0, 'rgba(34, 211, 238, 0.72)');
+    grad.addColorStop(0.5, 'rgba(56, 189, 248, 0.42)');
+    grad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(centerX - 7, nozzleY);
+    ctx.lineTo(centerX + 7, nozzleY);
+    ctx.lineTo(centerX, nozzleY + plumeLength);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.setLineDash([4, 3]);
+  ctx.strokeStyle = '#22d3ee';
+  ctx.fillStyle = 'rgba(34, 211, 238, 0.16)';
+  ctx.lineWidth = 1.8;
+
+  // Ghost legs
+  ctx.beginPath();
+  ctx.moveTo(centerX - 13, bodyBottomY - 2);
+  ctx.lineTo(centerX - 24, feetY);
+  ctx.moveTo(centerX + 13, bodyBottomY - 2);
+  ctx.lineTo(centerX + 24, feetY);
+  ctx.moveTo(centerX - 29, feetY);
+  ctx.lineTo(centerX - 19, feetY);
+  ctx.moveTo(centerX + 19, feetY);
+  ctx.lineTo(centerX + 29, feetY);
+  ctx.stroke();
+
+  // Ghost descent stage
+  ctx.beginPath();
+  ctx.roundRect(centerX - 16, bodyBottomY - 14, 32, 14, 3);
+  ctx.fill();
+  ctx.stroke();
+
+  // Ghost ascent cabin
+  ctx.beginPath();
+  ctx.moveTo(centerX - 13, bodyBottomY - 14);
+  ctx.lineTo(centerX - 9, bodyBottomY - 30);
+  ctx.lineTo(centerX + 9, bodyBottomY - 30);
+  ctx.lineTo(centerX + 13, bodyBottomY - 14);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Ghost callout tag on the right side
+  ctx.setLineDash([]);
+  const tagX = centerX + 36;
+  const tagY = bodyBottomY - 14;
+  ctx.strokeStyle = 'rgba(34, 211, 238, 0.65)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(centerX + 18, tagY);
+  ctx.lineTo(tagX - 4, tagY);
+  ctx.stroke();
+
+  ctx.fillStyle = '#22d3ee';
+  ctx.font = '700 11px ui-monospace, Consolas, monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(tag, tagX, tagY - 2);
+  ctx.font = '10px ui-monospace, Consolas, monospace';
+  ctx.fillStyle = '#a5f3fc';
+  ctx.fillText(
+    `h ${ghostState.altitudeM.toFixed(1)} м · v ${ghostState.descentSpeedMs.toFixed(1)} м/с`,
+    tagX,
+    tagY + 11,
+  );
+
+  ctx.restore();
+}
+
+export function LanderCanvas({
+  state,
+  craft,
+  ghostState = null,
+  primaryTag,
+  ghostTag = 'Реально на Луне',
+}: LanderCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [resizeTick, setResizeTick] = useState(0);
 
@@ -73,7 +173,11 @@ export function LanderCanvas({ state, craft }: LanderCanvasProps) {
     const topMargin = 32;
     const usableHeight = groundY - topMargin;
     const ceilingM = state.initialAltitudeM * ALTITUDE_CEILING_MULTIPLIER;
-    const viewMaxAltitudeM = Math.max(state.initialAltitudeM * 1.15, Math.min(ceilingM, state.altitudeM * 1.1));
+    const maxObservedAlt = Math.max(state.altitudeM, ghostState ? ghostState.altitudeM : 0);
+    const viewMaxAltitudeM = Math.max(
+      state.initialAltitudeM * 1.15,
+      Math.min(ceilingM, maxObservedAlt * 1.1),
+    );
 
     const altitudeToY = (altM: number): number => {
       const clamped = Math.max(0, Math.min(viewMaxAltitudeM, altM));
@@ -131,12 +235,39 @@ export function LanderCanvas({ state, craft }: LanderCanvasProps) {
     const centerX = width / 2;
     ctx.fillStyle = '#475569';
     ctx.fillRect(centerX - 54, groundY - 4, 108, 6);
-    ctx.fillStyle = state.outcome.kind === 'soft_landing' ? '#22c55e' : '#f59e0b';
+    const padOutcome = ghostState ? ghostState.outcome : state.outcome;
+    ctx.fillStyle = padOutcome.kind === 'soft_landing' ? '#22c55e' : '#f59e0b';
     ctx.fillRect(centerX - 50, groundY - 6, 8, 4);
     ctx.fillRect(centerX + 42, groundY - 6, 8, 4);
 
-    // Lander coordinates (feet sit on groundY when altitudeM === 0)
+    // Optional ghost lander (true lunar position) rendered behind/alongside Earth's delayed view
     const feetY = altitudeToY(state.altitudeM);
+    if (ghostState) {
+      const ghostFeetY = altitudeToY(ghostState.altitudeM);
+      drawGhostLander(ctx, centerX, ghostFeetY, ghostState, craft, ghostTag);
+
+      // Vertical gap indicator between Earth's delayed position and true lunar position
+      const deltaH = ghostState.altitudeM - state.altitudeM;
+      if (Math.abs(ghostFeetY - feetY) >= 8) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.75)';
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(centerX - 42, feetY);
+        ctx.lineTo(centerX - 42, ghostFeetY);
+        ctx.stroke();
+
+        const midY = (feetY + ghostFeetY) / 2;
+        ctx.fillStyle = '#fde68a';
+        ctx.font = '700 10.5px ui-monospace, Consolas, monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(`Δh ${deltaH >= 0 ? '+' : ''}${deltaH.toFixed(1)} м`, centerX - 48, midY + 3);
+        ctx.restore();
+      }
+    }
+
+    // Lander coordinates (feet sit on groundY when altitudeM === 0)
     const bodyBottomY = feetY - 14;
     const thrustRatio = craft.maxThrustN > 0 ? state.actualThrustN / craft.maxThrustN : 0;
 
@@ -228,6 +359,30 @@ export function LanderCanvas({ state, craft }: LanderCanvasProps) {
     ctx.roundRect(centerX - 6, bodyBottomY - 25, 12, 6, 2);
     ctx.fill();
 
+    // Primary lander callout tag when comparing against ghost
+    if (ghostState && primaryTag) {
+      const tagX = centerX - 36;
+      const tagY = bodyBottomY - 14;
+      ctx.strokeStyle = 'rgba(253, 230, 138, 0.65)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(centerX - 18, tagY);
+      ctx.lineTo(tagX + 4, tagY);
+      ctx.stroke();
+
+      ctx.fillStyle = '#fde68a';
+      ctx.font = '700 11px ui-monospace, Consolas, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(primaryTag, tagX, tagY - 2);
+      ctx.font = '10px ui-monospace, Consolas, monospace';
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillText(
+        `h ${state.altitudeM.toFixed(1)} м · v ${state.descentSpeedMs.toFixed(1)} м/с`,
+        tagX,
+        tagY + 11,
+      );
+    }
+
     // Crash burst visual
     if (state.outcome.kind === 'hard_crash') {
       ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
@@ -247,7 +402,7 @@ export function LanderCanvas({ state, craft }: LanderCanvasProps) {
     ctx.fillText('0 м — Поверхность Луны', 8, groundY + 16);
 
     ctx.restore();
-  }, [state, craft, resizeTick]);
+  }, [state, craft, ghostState, primaryTag, ghostTag, resizeTick]);
 
   return (
     <canvas

@@ -48,3 +48,50 @@ export interface FlightState {
   readonly initialAltitudeM: number;
   readonly outcome: FlightOutcome;
 }
+
+export type MissionStage = 'trainer' | 'earth_control' | 'autopilot';
+
+export interface MissionProgression {
+  readonly currentStage: MissionStage;
+  readonly unlockedStages: readonly MissionStage[];
+  readonly trainerAttempts: number;
+  readonly trainerSoftLandings: number;
+  readonly trainerSkipped: boolean;
+  readonly earthControlAttempts: number;
+  readonly earthControlSoftLandings: number;
+}
+
+export interface InFlightCommandPacket {
+  readonly sentAtS: number;
+  readonly arriveAtS: number;
+  readonly throttlePercent: number;
+  readonly isChange: boolean;
+}
+
+export interface InFlightTelemetryPacket {
+  readonly emittedAtS: number;
+  readonly arriveAtS: number;
+  readonly state: FlightState;
+}
+
+export interface PairedTelemetrySample {
+  readonly earthTimeS: number;
+  readonly trueState: FlightState;
+  readonly earthObservedState: FlightState;
+  readonly operatorThrottlePercent: number;
+  readonly appliedMoonThrottlePercent: number;
+}
+
+export interface EarthControlFlightState {
+  readonly earthTimeS: number;
+  readonly earthStepCount: number;
+  readonly oneWayDelayS: number;
+  readonly roundTripDelayS: number;
+  readonly status: 'in_flight' | 'finished';
+  readonly trueState: FlightState;
+  readonly earthObservedState: FlightState;
+  readonly lastOperatorThrottlePercent: number;
+  readonly commandQueue: readonly InFlightCommandPacket[];
+  readonly telemetryQueue: readonly InFlightTelemetryPacket[];
+  readonly history: readonly PairedTelemetrySample[];
+}

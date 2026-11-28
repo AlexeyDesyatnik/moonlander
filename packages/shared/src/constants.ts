@@ -6,6 +6,14 @@ export const MAX_FLIGHT_TIME_S = 240;
 export const ALTITUDE_CEILING_MULTIPLIER = 2;
 export const CADET_SOFT_LANDING_SPEED_MS = 5;
 
+export const TRAINER_SKIP_AFTER_ATTEMPTS = 3;
+export const EARTH_CONTROL_UNLOCK_AUTOPILOT_AFTER_ATTEMPTS = 1;
+
+export const EARTH_MOON_DISTANCE_KM = 384_400;
+export const ONE_WAY_LIGHT_DELAY_STEPS = 13;
+export const ONE_WAY_LIGHT_DELAY_S = 1.3;
+export const ROUND_TRIP_LIGHT_DELAY_S = 2.6;
+
 export const DEFAULT_FREE_FLIGHT_CADET_CRAFT: CraftConfig = {
   league: 'cadets',
   dryMassKg: 1000,

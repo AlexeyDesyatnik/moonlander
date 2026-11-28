@@ -3,13 +3,10 @@ import {
   MAX_FLIGHT_TIME_S,
   SIMULATION_DT_S,
 } from './constants.js';
+import { roundTime } from './time.js';
 import type { CraftConfig, FlightOutcome, FlightState, InitialConditions } from './types.js';
 
 const EPSILON = 1e-12;
-
-function roundTime(t: number): number {
-  return Math.round(t * 1e9) / 1e9;
-}
 
 /**
  * Finds the earliest time delta in [0, maxDt] where

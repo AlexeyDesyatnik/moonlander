@@ -130,6 +130,12 @@ button {
   border-color: rgba(245, 158, 11, 0.35);
 }
 
+.badge--green {
+  background: rgba(34, 197, 94, 0.16);
+  color: #bbf7d0;
+  border-color: rgba(34, 197, 94, 0.4);
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -164,6 +170,26 @@ button {
 
 .btn--secondary:hover {
   background: #1c2b4a;
+}
+
+.btn--amber {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.65);
+}
+
+.btn--amber:hover {
+  background: rgba(245, 158, 11, 0.34);
+}
+
+.btn--cyan {
+  background: rgba(34, 211, 238, 0.2);
+  color: #a5f3fc;
+  border-color: rgba(34, 211, 238, 0.65);
+}
+
+.btn--cyan:hover {
+  background: rgba(34, 211, 238, 0.3);
 }
 
 .btn--small {
@@ -231,6 +257,7 @@ button {
   flex-direction: column;
   gap: 10px;
   min-height: 0;
+  overflow-y: auto;
 }
 
 .center-column {
@@ -584,6 +611,300 @@ button {
   height: 100%;
 }
 
+/* Mission Stage Progression Bar */
+.stage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.stage-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.stage-step-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stage-arrow {
+  color: var(--text-muted);
+  font-size: 12px;
+  user-select: none;
+}
+
+.stage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-panel-alt);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.stage-pill--unlocked:hover:not(.stage-pill--active) {
+  border-color: var(--accent-blue);
+  color: var(--text-primary);
+}
+
+.stage-pill--active {
+  background: rgba(59, 130, 246, 0.24);
+  border-color: var(--accent-blue);
+  color: #ffffff;
+}
+
+.stage-pill--completed {
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #bbf7d0;
+}
+
+.stage-pill--locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.stage-pill-index {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Earth <-> Moon Light-Speed Communication Link */
+.earth-moon-link-wrap {
+  flex: 0 0 auto;
+  height: 74px;
+  width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  background: #080f1f;
+}
+
+.earth-moon-link-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.delay-live-pill {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 41, 0.85);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fde68a;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  backdrop-filter: blur(6px);
+}
+
+.delay-card-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.outcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.metric-sub--ghost {
+  color: #67e8f9;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* Post-flight comparison & replay bar */
+.comparison-bar {
+  flex: 0 0 auto;
+  background: var(--bg-panel-alt);
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.comparison-bar-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.comparison-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.scrubber-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.scrubber-slider {
+  flex: 1 1 auto;
+  accent-color: var(--accent-cyan);
+}
+
+.scrubber-time {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* Speed-of-light explanation card */
+.light-speed-card {
+  background: linear-gradient(180deg, rgba(34, 211, 238, 0.1) 0%, var(--bg-panel) 100%);
+  border-color: rgba(34, 211, 238, 0.45);
+}
+
+.light-speed-card .panel-title {
+  color: #a5f3fc;
+}
+
+.light-speed-text {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.light-speed-text strong {
+  color: var(--text-primary);
+}
+
+.light-speed-hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: #fde68a;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 8px;
+}
+
+/* Charts header & comparison legend */
+.charts-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.chart-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 16px;
+  height: 0;
+  border-top-width: 2px;
+}
+
+.legend-swatch--solid {
+  border-top-style: solid;
+  border-top-color: #f59e0b;
+}
+
+.legend-swatch--dashed {
+  border-top-style: dashed;
+  border-top-color: #22d3ee;
+}
+
+/* Autopilot stage view */
+.autopilot-grid {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 310px 1fr;
+  gap: 10px;
+  align-items: start;
+}
+
+.autopilot-ready-card {
+  padding: 24px 28px;
+  gap: 16px;
+}
+
+.autopilot-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.autopilot-lead {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--text-secondary);
+  max-width: 72ch;
+}
+
+.autopilot-lead strong {
+  color: var(--text-primary);
+}
+
+.autopilot-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.autopilot-next-box {
+  background: var(--bg-panel-alt);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.autopilot-next-box p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.autopilot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 /* Responsive fallback for smaller/narrow screens */
 @media (max-width: 1140px) {
   .flight-shell {
@@ -594,6 +915,10 @@ button {
 
   .flight-grid {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .autopilot-grid {
+    grid-template-columns: 1fr;
   }
 
   .scene-wrapper {
@@ -612,5 +937,9 @@ button {
 
   .instruments-strip {
     grid-template-columns: repeat(2, 1fr);
+  }
+
+  .autopilot-summary-grid {
+    grid-template-columns: 1fr;
   }
 }

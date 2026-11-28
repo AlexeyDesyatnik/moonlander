@@ -5,19 +5,34 @@ import {
   DEFAULT_FREE_FLIGHT_INITIAL_CONDITIONS,
   MAX_FLIGHT_TIME_S,
   SIMULATION_DT_S,
+  TRAINER_SKIP_AFTER_ATTEMPTS,
+  canSkipTrainer,
   createInitialFlightState,
+  isStageUnlocked,
   stepFlight,
+  type FlightOutcome,
   type FlightState,
+  type MissionProgression,
+  type MissionStage,
 } from '@moonlander/shared';
 import { CraftPassportCard } from './CraftPassportCard.js';
 import { LanderCanvas } from './LanderCanvas.js';
+import {
+  KeyboardControlsCard,
+  ManualThrottleBox,
+  describeDescentSpeed,
+  useManualThrottleShortcuts,
+} from './ManualFlightControls.js';
+import { MissionStageBar } from './MissionStageBar.js';
 import { TelemetryCharts, type TelemetryPoint } from './TelemetryCharts.js';
 
 interface TrainerFlightPageProps {
+  readonly progression: MissionProgression;
+  readonly onSelectStage: (stage: MissionStage) => void;
+  readonly onAttemptCompleted: (outcome: FlightOutcome) => void;
+  readonly onSkipTrainer: () => void;
   readonly onExitToHome: () => void;
 }
-
-const THROTTLE_PRESETS = [0, 25, 50, 75, 100] as const;
 
 function toTelemetryPoint(state: FlightState): TelemetryPoint {
   return {
@@ -28,7 +43,13 @@ function toTelemetryPoint(state: FlightState): TelemetryPoint {
   };
 }
 
-export function TrainerFlightPage({ onExitToHome }: TrainerFlightPageProps) {
+export function TrainerFlightPage({
+  progression,
+  onSelectStage,
+  onAttemptCompleted,
+  onSkipTrainer,
+  onExitToHome,
+}: TrainerFlightPageProps) {
   const craft = DEFAULT_FREE_FLIGHT_CADET_CRAFT;
   const initialConditions = DEFAULT_FREE_FLIGHT_INITIAL_CONDITIONS;
 
@@ -40,11 +61,15 @@ export function TrainerFlightPage({ onExitToHome }: TrainerFlightPageProps) {
   ]);
   const [commandedThrottle, setCommandedThrottle] = useState<number>(0);
   const [isPaused, setIsPaused] = useState<boolean>(false);
-  const [attemptNumber, setAttemptNumber] = useState<number>(1);
+  const [attemptNumber, setAttemptNumber] = useState<number>(
+    () => progression.trainerAttempts + 1,
+  );
 
   const stateRef = useRef<FlightState>(flightState);
+  const inFlightRef = useRef<boolean>(true);
   const throttleRef = useRef<number>(commandedThrottle);
   const pausedRef = useRef<boolean>(isPaused);
+  const attemptRecordedRef = useRef<boolean>(false);
 
   useEffect(() => {
     throttleRef.current = commandedThrottle;
@@ -54,11 +79,21 @@ export function TrainerFlightPage({ onExitToHome }: TrainerFlightPageProps) {
     pausedRef.current = isPaused;
   }, [isPaused]);
 
+  useEffect(() => {
+    inFlightRef.current = flightState.outcome.kind === 'in_flight';
+    if (flightState.outcome.kind !== 'in_flight' && !attemptRecordedRef.current) {
+      attemptRecordedRef.current = true;
+      onAttemptCompleted(flightState.outcome);
+    }
+  }, [flightState.outcome, onAttemptCompleted]);
+
   const handleRestart = useCallback(() => {
     const fresh = createInitialFlightState(craft, initialConditions);
     stateRef.current = fresh;
+    inFlightRef.current = true;
     throttleRef.current = 0;
     pausedRef.current = false;
+    attemptRecordedRef.current = false;
     setFlightState(fresh);
     setHistory([toTelemetryPoint(fresh)]);
     setCommandedThrottle(0);
@@ -94,6 +129,7 @@ export function TrainerFlightPage({ onExitToHome }: TrainerFlightPageProps) {
         }
 
         if (newPoints.length > 0) {
+          inFlightRef.current = stateRef.current.outcome.kind === 'in_flight';
           setFlightState(stateRef.current);
           setHistory((prev) => [...prev, ...newPoints]);
         }
@@ -108,55 +144,37 @@ export function TrainerFlightPage({ onExitToHome }: TrainerFlightPageProps) {
     return () => window.cancelAnimationFrame(rafId);
   }, [craft]);
 
-  // Keyboard shortcuts for smooth manual thrust control
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code === 'KeyR') {
-        handleRestart();
-        return;
-      }
-      if (stateRef.current.outcome.kind !== 'in_flight') {
-        return;
-      }
-
-      const target = event.target as HTMLElement | null;
-      const isRangeInput = target instanceof HTMLInputElement && target.type === 'range';
-
-      if (event.code === 'KeyW' || (!isRangeInput && event.code === 'ArrowUp')) {
-        event.preventDefault();
-        setCommandedThrottle((v) => Math.min(100, v + 10));
-      } else if (event.code === 'KeyS' || (!isRangeInput && event.code === 'ArrowDown')) {
-        event.preventDefault();
-        setCommandedThrottle((v) => Math.max(0, v - 10));
-      } else if (event.code === 'KeyX' || event.code === 'Digit0') {
-        setCommandedThrottle(0);
-      } else if (event.code === 'KeyF') {
-        setCommandedThrottle(100);
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleRestart]);
+  useManualThrottleShortcuts(inFlightRef, setCommandedThrottle, handleRestart);
 
   const fuelPercent = craft.initialFuelKg > 0 ? (flightState.fuelKg / craft.initialFuelKg) * 100 : 0;
   const reservePercent =
     craft.initialFuelKg > 0 ? (craft.returnReserveFuelKg / craft.initialFuelKg) * 100 : 0;
   const isFinished = flightState.outcome.kind !== 'in_flight';
+  const earthControlUnlocked = isStageUnlocked(progression, 'earth_control');
+  const skipAvailable = canSkipTrainer(progression);
+  const { speedClass, speedDirection } = describeDescentSpeed(flightState.descentSpeedMs, craft);
 
-  const speedClass =
-    flightState.descentSpeedMs <= craft.softLandingMaxSpeedMs && flightState.descentSpeedMs >= 0
-      ? 'metric-value--ok'
-      : flightState.descentSpeedMs > craft.softLandingMaxSpeedMs * 2
-        ? 'metric-value--danger'
-        : 'metric-value--warn';
-
-  const speedDirection =
-    flightState.descentSpeedMs > 0.05
-      ? '↓ снижение к Луне'
-      : flightState.descentSpeedMs < -0.05
-        ? '↑ подъём вверх'
-        : '≈ зависание';
+  const renderFailureActions = () => (
+    <div className="outcome-actions">
+      <button type="button" className="btn btn--primary btn--small" onClick={handleRestart}>
+        Новая попытка (R)
+      </button>
+      {skipAvailable && (
+        <button type="button" className="btn btn--amber btn--small" onClick={onSkipTrainer}>
+          Пропустить к «Управлению с Земли» →
+        </button>
+      )}
+      {earthControlUnlocked && (
+        <button
+          type="button"
+          className="btn btn--secondary btn--small"
+          onClick={() => onSelectStage('earth_control')}
+        >
+          К «Управлению с Земли» →
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <div className="flight-shell">
@@ -165,9 +183,13 @@ export function TrainerFlightPage({ onExitToHome }: TrainerFlightPageProps) {
           <span className="topbar-title">Moonlander</span>
           <span className="badge badge--cyan">Свободный полёт</span>
           <span className="badge">Лига: Курсанты</span>
-          <span className="badge badge--amber">Этап миссии: Тренажёр</span>
           <span className="badge">Попытка #{attemptNumber}</span>
         </div>
+        <MissionStageBar
+          progression={progression}
+          onSelectStage={onSelectStage}
+          onSkipTrainer={onSkipTrainer}
+        />
         <div className="topbar-actions">
           {!isFinished && (
             <button
@@ -183,7 +205,7 @@ export function TrainerFlightPage({ onExitToHome }: TrainerFlightPageProps) {
             className="btn btn--secondary btn--small"
             onClick={handleRestart}
           >
-            Начать новую попытку
+            Новая попытка
           </button>
           <button
             type="button"
@@ -198,69 +220,46 @@ export function TrainerFlightPage({ onExitToHome }: TrainerFlightPageProps) {
       <main className="flight-grid">
         <div className="left-column">
           <CraftPassportCard craft={craft} />
-
-          <section className="panel keyboard-card" aria-label="Управление с клавиатуры">
-            <h2 className="panel-title">Управление с клавиатуры</h2>
-            <ul className="hotkey-list">
-              <li className="hotkey-item">
-                <span>Увеличить тягу (+10%)</span>
-                <span className="hotkey-keys">
-                  <kbd className="kbd">W</kbd>
-                  <span className="kbd-sep">/</span>
-                  <kbd className="kbd">↑</kbd>
-                </span>
-              </li>
-              <li className="hotkey-item">
-                <span>Уменьшить тягу (−10%)</span>
-                <span className="hotkey-keys">
-                  <kbd className="kbd">S</kbd>
-                  <span className="kbd-sep">/</span>
-                  <kbd className="kbd">↓</kbd>
-                </span>
-              </li>
-              <li className="hotkey-item">
-                <span>Полная тяга (100%)</span>
-                <span className="hotkey-keys">
-                  <kbd className="kbd">F</kbd>
-                </span>
-              </li>
-              <li className="hotkey-item">
-                <span>Выключить двигатель (0%)</span>
-                <span className="hotkey-keys">
-                  <kbd className="kbd">X</kbd>
-                  <span className="kbd-sep">/</span>
-                  <kbd className="kbd">0</kbd>
-                </span>
-              </li>
-              <li className="hotkey-item">
-                <span>Начать новую попытку</span>
-                <span className="hotkey-keys">
-                  <kbd className="kbd">R</kbd>
-                </span>
-              </li>
-            </ul>
-          </section>
+          <KeyboardControlsCard />
         </div>
 
-        <section className="panel panel--grow center-column" aria-label="Сцена спуска и ручное управление">
+        <section
+          className="panel panel--grow center-column"
+          aria-label="Сцена спуска и ручное управление"
+        >
           <div className="scene-wrapper">
             <LanderCanvas state={flightState} craft={craft} />
 
             {flightState.outcome.kind === 'soft_landing' && (
               <section className="outcome-overlay outcome-overlay--soft" role="status">
                 <div>
-                  <h2 className="outcome-title">Мягкая посадка!</h2>
+                  <h2 className="outcome-title">Мягкая посадка! Этап «Управление с Земли» открыт</h2>
                   <p className="outcome-details">
                     Касание: <strong>{flightState.outcome.touchdownSpeedMs.toFixed(2)} м/с</strong>{' '}
                     (≤ {craft.softLandingMaxSpeedMs} м/с) · Топливо:{' '}
-                    <strong>{flightState.outcome.remainingFuelKg.toFixed(1)} кг</strong>{' '}
-                    ({flightState.outcome.returnReserveMet ? 'Резерв возврата сохранён' : `ниже резерва ${craft.returnReserveFuelKg} кг`}) ·{' '}
-                    <strong>{flightState.timeS.toFixed(1)} с</strong>
+                    <strong>{flightState.outcome.remainingFuelKg.toFixed(1)} кг</strong> (
+                    {flightState.outcome.returnReserveMet
+                      ? 'Резерв возврата сохранён'
+                      : `ниже резерва ${craft.returnReserveFuelKg} кг`}
+                    ) · <strong>{flightState.timeS.toFixed(1)} с</strong>
                   </p>
                 </div>
-                <button type="button" className="btn btn--primary btn--small" onClick={handleRestart}>
-                  Новая попытка (R)
-                </button>
+                <div className="outcome-actions">
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--small"
+                    onClick={handleRestart}
+                  >
+                    Новая попытка (R)
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--primary btn--small"
+                    onClick={() => onSelectStage('earth_control')}
+                  >
+                    Перейти к «Управлению с Земли» →
+                  </button>
+                </div>
               </section>
             )}
 
@@ -269,14 +268,16 @@ export function TrainerFlightPage({ onExitToHome }: TrainerFlightPageProps) {
                 <div>
                   <h2 className="outcome-title">Жёсткий удар о поверхность Луны</h2>
                   <p className="outcome-details">
-                    Скорость спуска: <strong>{flightState.outcome.touchdownSpeedMs.toFixed(2)} м/с</strong>{' '}
-                    (порог ≤ {flightState.outcome.maxAllowedSpeedMs} м/с)
+                    Скорость спуска:{' '}
+                    <strong>{flightState.outcome.touchdownSpeedMs.toFixed(2)} м/с</strong> (порог ≤{' '}
+                    {flightState.outcome.maxAllowedSpeedMs} м/с)
                     {flightState.outcome.fuelExhausted ? ' · Топливо выработано в полёте.' : ''}
+                    {!earthControlUnlocked && !skipAvailable
+                      ? ` · Попыток: ${progression.trainerAttempts} из ${TRAINER_SKIP_AFTER_ATTEMPTS} до кнопки пропуска.`
+                      : ''}
                   </p>
                 </div>
-                <button type="button" className="btn btn--primary btn--small" onClick={handleRestart}>
-                  Новая попытка (R)
-                </button>
+                {renderFailureActions()}
               </section>
             )}
 
@@ -288,11 +289,12 @@ export function TrainerFlightPage({ onExitToHome }: TrainerFlightPageProps) {
                     {flightState.outcome.reason === 'altitude_ceiling'
                       ? `Превышен потолок высоты (${flightState.initialAltitudeM * ALTITUDE_CEILING_MULTIPLIER} м).`
                       : `Превышен лимит времени манёвра (${MAX_FLIGHT_TIME_S} с).`}
+                    {!earthControlUnlocked && !skipAvailable
+                      ? ` Попыток: ${progression.trainerAttempts} из ${TRAINER_SKIP_AFTER_ATTEMPTS} до кнопки пропуска.`
+                      : ''}
                   </p>
                 </div>
-                <button type="button" className="btn btn--primary btn--small" onClick={handleRestart}>
-                  Новая попытка (R)
-                </button>
+                {renderFailureActions()}
               </section>
             )}
           </div>
@@ -339,38 +341,13 @@ export function TrainerFlightPage({ onExitToHome }: TrainerFlightPageProps) {
             </div>
           </div>
 
-          <div className="throttle-box">
-            <div className="throttle-header">
-              <label htmlFor="throttle-slider" className="panel-title">
-                Целевая тяга двигателя
-              </label>
-              <span className="throttle-percent">{commandedThrottle}%</span>
-            </div>
-            <input
-              id="throttle-slider"
-              className="throttle-slider"
-              type="range"
-              min={0}
-              max={100}
-              step={1}
-              value={commandedThrottle}
-              disabled={isFinished}
-              onChange={(e) => setCommandedThrottle(Number(e.target.value))}
-            />
-            <div className="preset-row">
-              {THROTTLE_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  disabled={isFinished}
-                  className={`preset-btn ${commandedThrottle === preset ? 'preset-btn--active' : ''}`}
-                  onClick={() => setCommandedThrottle(preset)}
-                >
-                  {preset}%
-                </button>
-              ))}
-            </div>
-          </div>
+          <ManualThrottleBox
+            sliderId="throttle-slider"
+            label="Целевая тяга двигателя (отклик 0.0 с)"
+            value={commandedThrottle}
+            disabled={isFinished}
+            onChange={setCommandedThrottle}
+          />
         </section>
 
         <div className="right-column">
