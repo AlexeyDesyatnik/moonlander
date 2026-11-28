@@ -12,30 +12,55 @@ import type {
 export interface OptionMeta<T extends string> {
   readonly id: T;
   readonly label: string;
+  readonly description: string;
 }
 
 export const SENSOR_OPTIONS: readonly OptionMeta<AutopilotSensorId>[] = [
-  { id: 'altitude', label: 'Высота h (м)' },
-  { id: 'descent_speed', label: 'Скорость спуска v (м/с)' },
-  { id: 'fuel', label: 'Топливо m_fuel (кг)' },
-  { id: 'current_mass', label: 'Текущая масса m (кг)' },
-  { id: 'actual_thrust', label: 'Фактическая тяга F (Н)' },
-  { id: 'actual_throttle', label: 'Уровень тяги u (%)' },
-  { id: 'time', label: 'Время полёта t (с)' },
+  { id: 'altitude', label: 'h (м)', description: 'Высота h (м)' },
+  { id: 'descent_speed', label: 'v (м/с)', description: 'Скорость спуска v (м/с)' },
+  { id: 'fuel', label: 'm_fuel (кг)', description: 'Остаток топлива m_fuel (кг)' },
+  { id: 'current_mass', label: 'm (кг)', description: 'Текущая масса m (кг)' },
+  { id: 'actual_thrust', label: 'F (Н)', description: 'Фактическая тяга F (Н)' },
+  { id: 'actual_throttle', label: 'u (%)', description: 'Уровень тяги u (%)' },
+  { id: 'time', label: 't (с)', description: 'Время полёта t (с)' },
 ];
 
 export const CONSTANT_OPTIONS: readonly OptionMeta<AutopilotConstantId>[] = [
-  { id: 'max_thrust', label: 'Макс. тяга F_max (Н)' },
-  { id: 'start_mass', label: 'Стартовая масса m_0 (кг)' },
-  { id: 'dry_mass', label: 'Сухая масса m_dry (кг)' },
-  { id: 'initial_fuel', label: 'Нач. топливо m_fuel_0 (кг)' },
-  { id: 'gravity', label: 'Ускорение Луны g (м/с²)' },
-  { id: 'soft_landing_max_speed', label: 'Порог посадки v_max (м/с)' },
-  { id: 'return_reserve_fuel', label: 'Резерв возврата m_res (кг)' },
-  { id: 'specific_fuel_consumption', label: 'Удельный расход k (кг/(Н·с))' },
-  { id: 'min_throttle_percent', label: 'Мин. дроссель u_min (%)' },
-  { id: 'max_thrust_rate', label: 'Скорость изм. тяги dF/dt (Н/с, 0 = мгнов.)' },
+  { id: 'max_thrust', label: 'F_max (Н)', description: 'Максимальная тяга F_max (Н)' },
+  { id: 'start_mass', label: 'm_0 (кг)', description: 'Полная стартовая масса m_0 (кг)' },
+  { id: 'dry_mass', label: 'm_dry (кг)', description: 'Сухая масса m_dry (кг)' },
+  { id: 'initial_fuel', label: 'm_fuel_0 (кг)', description: 'Начальный запас топлива m_fuel_0 (кг)' },
+  { id: 'gravity', label: 'g (м/с²)', description: 'Ускорение свободного падения Луны g (м/с²)' },
+  {
+    id: 'soft_landing_max_speed',
+    label: 'v_max (м/с)',
+    description: 'Порог Мягкой посадки v_max (м/с)',
+  },
+  { id: 'return_reserve_fuel', label: 'm_res (кг)', description: 'Резерв возврата m_res (кг)' },
+  {
+    id: 'specific_fuel_consumption',
+    label: 'k (кг/(Н·с))',
+    description: 'Удельный расход топлива k (кг/(Н·с))',
+  },
+  {
+    id: 'min_throttle_percent',
+    label: 'u_min (%)',
+    description: 'Минимальный порог дросселирования u_min (%)',
+  },
+  {
+    id: 'max_thrust_rate',
+    label: 'dF/dt (Н/с)',
+    description: 'Скорость изменения тяги dF/dt (Н/с; 0 при мгновенном отклике)',
+  },
 ];
+
+const SENSOR_DESC_BY_ID: Readonly<Record<string, string>> = Object.fromEntries(
+  SENSOR_OPTIONS.map((opt) => [opt.id, opt.description]),
+);
+
+const CONSTANT_DESC_BY_ID: Readonly<Record<string, string>> = Object.fromEntries(
+  CONSTANT_OPTIONS.map((opt) => [opt.id, opt.description]),
+);
 
 export const COMPARE_OPTIONS: ReadonlyArray<readonly [string, ComparisonOperator]> = [
   ['<', 'lt'],
@@ -232,7 +257,7 @@ export function ensureMoonlanderBlocksRegistered(): void {
     },
     {
       type: 'ml_sensor',
-      message0: 'Датчик: %1',
+      message0: '%1',
       args0: [
         {
           type: 'field_dropdown',
@@ -242,12 +267,11 @@ export function ensureMoonlanderBlocksRegistered(): void {
       ],
       output: 'Number',
       style: 'sensor_blocks',
-      tooltip: 'Текущее показание бортового датчика Посадочного модуля (в единицах СИ).',
       helpUrl: '',
     },
     {
       type: 'ml_constant',
-      message0: 'Паспорт: %1',
+      message0: '%1',
       args0: [
         {
           type: 'field_dropdown',
@@ -257,11 +281,33 @@ export function ensureMoonlanderBlocksRegistered(): void {
       ],
       output: 'Number',
       style: 'constant_blocks',
-      tooltip:
-        'Открытая паспортная константа вашей Конфигурации аппарата (СИ). В Лигах с мгновенным откликом dF/dt = 0.',
       helpUrl: '',
     },
   ]);
+
+  const sensorDef = Blockly.Blocks['ml_sensor'];
+  if (sensorDef) {
+    const origInit = sensorDef.init;
+    sensorDef.init = function initSensorTooltip(this: Blockly.Block) {
+      origInit.call(this);
+      this.setTooltip(() => {
+        const id = String(this.getFieldValue('SENSOR'));
+        return `Датчик: ${SENSOR_DESC_BY_ID[id] ?? id}`;
+      });
+    };
+  }
+
+  const constantDef = Blockly.Blocks['ml_constant'];
+  if (constantDef) {
+    const origInit = constantDef.init;
+    constantDef.init = function initConstantTooltip(this: Blockly.Block) {
+      origInit.call(this);
+      this.setTooltip(() => {
+        const id = String(this.getFieldValue('CONSTANT'));
+        return `Паспорт аппарата: ${CONSTANT_DESC_BY_ID[id] ?? id}`;
+      });
+    };
+  }
 }
 
 function numberShadow(value: number) {

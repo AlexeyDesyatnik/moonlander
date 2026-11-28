@@ -20,18 +20,18 @@ export function CraftPassportCard({ craft, currentFuelKg }: CraftPassportCardPro
         <dt>Лига</dt>
         <dd>{descriptor.name}</dd>
 
-        <dt>Сухая масса</dt>
+        <dt>Сухая масса (m_dry)</dt>
         <dd>{craft.dryMassKg.toFixed(0)} кг</dd>
 
-        <dt>Запас топлива</dt>
+        <dt>Запас топлива (m_fuel_0)</dt>
         <dd>{craft.initialFuelKg.toFixed(0)} кг</dd>
 
-        <dt>Полная стартовая масса</dt>
+        <dt>Стартовая масса (m_0)</dt>
         <dd>{totalStartMassKg.toFixed(0)} кг</dd>
 
         {craft.league === 'testers' && currentFuelKg !== undefined && (
           <>
-            <dt>Текущая масса</dt>
+            <dt>Текущая масса (m)</dt>
             <dd>{currentMassKg.toFixed(1)} кг</dd>
           </>
         )}
@@ -39,13 +39,13 @@ export function CraftPassportCard({ craft, currentFuelKg }: CraftPassportCardPro
         <dt>Макс. тяга (F_max)</dt>
         <dd>{craft.maxThrustN.toFixed(0)} Н</dd>
 
-        <dt>Удельный расход</dt>
+        <dt>Удельный расход (k)</dt>
         <dd>{craft.specificFuelConsumptionKgPerNs.toFixed(4)} кг/(Н·с)</dd>
 
         <dt>Расход при 100% тяге</dt>
         <dd>{maxBurnRateKgPerS.toFixed(1)} кг/с</dd>
 
-        <dt>Скорость изм. тяги</dt>
+        <dt>Скорость изм. тяги (dF/dt)</dt>
         <dd>
           {craft.maxThrustRateNPerS !== null
             ? `±${craft.maxThrustRateNPerS.toFixed(0)} Н/с`
@@ -54,7 +54,7 @@ export function CraftPassportCard({ craft, currentFuelKg }: CraftPassportCardPro
 
         {craft.minThrottlePercent > 0 && (
           <>
-            <dt>Мин. дросселирование</dt>
+            <dt>Мин. дроссель (u_min)</dt>
             <dd>
               {craft.minThrottlePercent.toFixed(0)}% ({minOperatingThrustN.toFixed(0)} Н)
             </dd>
@@ -64,10 +64,10 @@ export function CraftPassportCard({ craft, currentFuelKg }: CraftPassportCardPro
         <dt>Ускорение Луны (g)</dt>
         <dd>{craft.gravityMs2.toFixed(2)} м/с²</dd>
 
-        <dt>Порог Мягкой посадки</dt>
+        <dt>Порог посадки (v_max)</dt>
         <dd>≤ {craft.softLandingMaxSpeedMs.toFixed(1)} м/с</dd>
 
-        <dt>Резерв возврата</dt>
+        <dt>Резерв возврата (m_res)</dt>
         <dd>{craft.returnReserveFuelKg.toFixed(0)} кг</dd>
       </dl>
       <p className="passport-note">
