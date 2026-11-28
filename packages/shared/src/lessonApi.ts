@@ -42,7 +42,7 @@ export interface TeamSessionPayload {
 }
 
 export interface TeamJoinResponse extends TeamSessionPayload {
-  /** 4-digit recovery PIN, shown to the team exactly once at entry. */
+  /** 4-digit recovery PIN for restoring the team session on another browser or PC. */
   readonly pin: string;
 }
 

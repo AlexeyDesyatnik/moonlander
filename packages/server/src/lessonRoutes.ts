@@ -1,18 +1,10 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { LessonError, type LessonStore } from './lessonStore.js';
+import { secretsMatch } from './secrets.js';
 
 export interface LessonRoutesOptions {
   readonly store: LessonStore;
   readonly organizerPassword: string | undefined;
-}
-
-function digest(value: string): Buffer {
-  return createHash('sha256').update(value).digest();
-}
-
-function passwordsMatch(provided: string, expected: string): boolean {
-  return timingSafeEqual(digest(provided), digest(expected));
 }
 
 function bearerToken(request: FastifyRequest): string | undefined {
@@ -62,7 +54,7 @@ export function registerLessonRoutes(app: FastifyInstance, options: LessonRoutes
       throw new LessonError(503, 'Пароль организатора не задан в окружении сервера');
     }
     const password = requireString(bodyObject(request), 'password');
-    if (!passwordsMatch(password, organizerPassword)) {
+    if (!secretsMatch(password, organizerPassword)) {
       throw new LessonError(401, 'Неверный пароль организатора');
     }
     return reply.send({ token: store.issueToken('teacher') });

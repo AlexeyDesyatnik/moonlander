@@ -25,18 +25,14 @@ import { clearAutopilotDrafts, hydrateAutopilotDrafts } from './autopilot/draftS
 import type { BlocklyWorkspaceState } from './autopilot/serializer.js';
 import { AutopilotStagePage } from './components/AutopilotStagePage.js';
 import { EarthControlFlightPage } from './components/EarthControlFlightPage.js';
-import { HomePage } from './components/HomePage.js';
+import { HomePage, type HomeTeamInfo } from './components/HomePage.js';
 import { TeacherPage } from './components/TeacherPage.js';
 import { TrainerFlightPage } from './components/TrainerFlightPage.js';
 
 type Screen = 'home' | 'flight';
 type RestoreState = 'idle' | 'loading' | 'failed';
 
-interface ActiveTeam {
-  readonly name: string;
-  readonly pin: string;
-  readonly sessionCode: string;
-  readonly sessionTitle: string;
+interface ActiveTeam extends HomeTeamInfo {
   readonly crafts: Readonly<Record<League, CraftConfig>>;
 }
 
@@ -303,16 +299,7 @@ function MissionApp() {
   return (
     <HomePage
       craft={craft}
-      team={
-        team
-          ? {
-              name: team.name,
-              sessionTitle: team.sessionTitle,
-              sessionCode: team.sessionCode,
-              pin: team.pin,
-            }
-          : null
-      }
+      team={team}
       onSelectLeague={setSelectedLeague}
       onStartFlight={() => setScreen('flight')}
       onTeamEntered={enterTeam}

@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import {
   LEAGUES,
   LESSON_SESSION_CODE_ALPHABET,
@@ -8,6 +8,7 @@ import {
   TEAM_PIN_LENGTH,
   createInitialMissionProgression,
   generateCraftConfig,
+  type AutopilotProgram,
   type CraftConfig,
   type League,
   type LessonSessionSummary,
@@ -15,13 +16,12 @@ import {
   type MissionStage,
   type SessionTeamName,
   type TeamAutopilotDraft,
-  type TeamDraftUpdate,
   type TeamJoinResponse,
-  type TeamProgressUpdate,
   type TeamSessionPayload,
   type TeamStateSnapshot,
 } from '@moonlander/shared';
 import type { Database } from './db.js';
+import { secretsMatch } from './secrets.js';
 
 export class LessonError extends Error {
   constructor(
@@ -89,12 +89,6 @@ function generatePin(): string {
 
 function generateCraftSeed(): string {
   return `team-${randomBytes(8).toString('hex')}`;
-}
-
-function pinsMatch(provided: string, expected: string): boolean {
-  const a = createHash('sha256').update(provided).digest();
-  const b = createHash('sha256').update(expected).digest();
-  return timingSafeEqual(a, b);
 }
 
 function normalizeSessionCode(raw: string): string {
@@ -370,7 +364,7 @@ export class LessonStore {
       throw new LessonError(429, 'Слишком много неверных попыток. Подождите минуту и повторите.');
     }
 
-    if (!pinsMatch(pin, team.pin)) {
+    if (!secretsMatch(pin, team.pin)) {
       const failed = team.failed_pin_attempts + 1;
       if (failed >= MAX_FAILED_PIN_ATTEMPTS) {
         this.db
@@ -398,16 +392,13 @@ export class LessonStore {
       throw new LessonError(400, 'Ожидается JSON-объект');
     }
     const progression = parseProgression(rawUpdate.progression);
-    if (!isLeague(rawUpdate.selectedLeague)) {
+    const { selectedLeague } = rawUpdate;
+    if (!isLeague(selectedLeague)) {
       throw new LessonError(400, 'Неизвестная Лига');
     }
-    const update: TeamProgressUpdate = {
-      progression,
-      selectedLeague: rawUpdate.selectedLeague,
-    };
     this.db
       .prepare('UPDATE teams SET selected_league = ?, progression_json = ? WHERE id = ?')
-      .run(update.selectedLeague, JSON.stringify(update.progression), teamId);
+      .run(selectedLeague, JSON.stringify(progression), teamId);
   }
 
   saveDraft(teamId: number, league: string, rawUpdate: unknown): TeamAutopilotDraft {
@@ -426,11 +417,10 @@ export class LessonStore {
     ) {
       throw new LessonError(400, 'Некорректный черновик Автопилота');
     }
-    const update = { program, blocklyState } as unknown as TeamDraftUpdate;
     const draft: TeamAutopilotDraft = {
       updatedAtIso: new Date(this.now()).toISOString(),
-      program: update.program,
-      blocklyState: update.blocklyState,
+      program: program as unknown as AutopilotProgram,
+      blocklyState,
     };
     const serialized = JSON.stringify(draft);
     if (Buffer.byteLength(serialized) > MAX_BLOCKLY_STATE_BYTES) {
