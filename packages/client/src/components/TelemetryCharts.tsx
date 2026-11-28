@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CraftConfig } from '@moonlander/shared';
 import { prepareHiDpiCanvas } from '../utils/canvas.js';
 
@@ -43,13 +43,24 @@ function TelemetryChart({
   referenceLines = [],
 }: SingleChartProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [resizeTick, setResizeTick] = useState(0);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(() => setResizeTick((t) => t + 1));
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) {
       return;
     }
-    const prepared = prepareHiDpiCanvas(canvas, 320, 132);
+    const prepared = prepareHiDpiCanvas(canvas, 320, 150);
     if (!prepared) {
       return;
     }
@@ -151,9 +162,13 @@ function TelemetryChart({
     }
 
     ctx.restore();
-  }, [title, unit, color, fillColor, points, maxTimeS, minY, maxY, referenceLines]);
+  }, [title, unit, color, fillColor, points, maxTimeS, minY, maxY, referenceLines, resizeTick]);
 
-  return <canvas ref={canvasRef} className="chart-canvas" aria-label={title} />;
+  return (
+    <div className="chart-slot">
+      <canvas ref={canvasRef} className="chart-canvas" aria-label={title} />
+    </div>
+  );
 }
 
 export function TelemetryCharts({ history, craft, initialAltitudeM }: TelemetryChartsProps) {
@@ -175,7 +190,7 @@ export function TelemetryCharts({ history, craft, initialAltitudeM }: TelemetryC
   const thrustPoints = history.map((p) => [p.timeS, p.thrustN] as const);
 
   return (
-    <section className="panel" aria-label="Синхронные графики телеметрии">
+    <section className="panel panel--grow" aria-label="Синхронные графики телеметрии">
       <h2 className="panel-title">Телеметрия в реальном времени</h2>
       <div className="charts-stack">
         <TelemetryChart

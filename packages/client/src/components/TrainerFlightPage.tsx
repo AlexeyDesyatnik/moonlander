@@ -195,64 +195,109 @@ export function TrainerFlightPage({ onExitToHome }: TrainerFlightPageProps) {
         </div>
       </header>
 
-      {flightState.outcome.kind === 'soft_landing' && (
-        <section className="outcome-banner outcome-banner--soft" role="status">
-          <div>
-            <h2 className="outcome-title">Мягкая посадка!</h2>
-            <p className="outcome-details">
-              Скорость спуска при касании: <strong>{flightState.outcome.touchdownSpeedMs.toFixed(2)} м/с</strong>{' '}
-              (порог ≤ {craft.softLandingMaxSpeedMs} м/с) · Остаток топлива:{' '}
-              <strong>{flightState.outcome.remainingFuelKg.toFixed(1)} кг</strong>{' '}
-              ({flightState.outcome.returnReserveMet ? 'Резерв возврата сохранён' : `ниже Резерва возврата ${craft.returnReserveFuelKg} кг`}) · Время:{' '}
-              <strong>{flightState.timeS.toFixed(1)} с</strong>
-            </p>
-          </div>
-          <button type="button" className="btn btn--primary" onClick={handleRestart}>
-            Начать новую попытку
-          </button>
-        </section>
-      )}
-
-      {flightState.outcome.kind === 'hard_crash' && (
-        <section className="outcome-banner outcome-banner--crash" role="status">
-          <div>
-            <h2 className="outcome-title">Жёсткий удар о поверхность Луны</h2>
-            <p className="outcome-details">
-              Скорость спуска при касании: <strong>{flightState.outcome.touchdownSpeedMs.toFixed(2)} м/с</strong>{' '}
-              (превышен порог {flightState.outcome.maxAllowedSpeedMs} м/с)
-              {flightState.outcome.fuelExhausted ? ' · Топливо полностью выработано в полёте.' : ''}
-            </p>
-          </div>
-          <button type="button" className="btn btn--primary" onClick={handleRestart}>
-            Начать новую попытку
-          </button>
-        </section>
-      )}
-
-      {flightState.outcome.kind === 'out_of_bounds' && (
-        <section className="outcome-banner outcome-banner--oob" role="status">
-          <div>
-            <h2 className="outcome-title">Уход с траектории</h2>
-            <p className="outcome-details">
-              {flightState.outcome.reason === 'altitude_ceiling'
-                ? `Посадочный модуль превысил потолок зоны манёвра (${flightState.initialAltitudeM * ALTITUDE_CEILING_MULTIPLIER} м).`
-                : `Превышен предельный лимит времени манёвра (${MAX_FLIGHT_TIME_S} с).`}
-            </p>
-          </div>
-          <button type="button" className="btn btn--primary" onClick={handleRestart}>
-            Начать новую попытку
-          </button>
-        </section>
-      )}
-
       <main className="flight-grid">
-        <CraftPassportCard craft={craft} />
+        <div className="left-column">
+          <CraftPassportCard craft={craft} />
 
-        <section className="panel" aria-label="Сцена спуска и ручное управление">
-          <h2 className="panel-title">Спуск Посадочного модуля</h2>
-          <LanderCanvas state={flightState} craft={craft} />
+          <section className="panel keyboard-card" aria-label="Управление с клавиатуры">
+            <h2 className="panel-title">Управление с клавиатуры</h2>
+            <ul className="hotkey-list">
+              <li className="hotkey-item">
+                <span>Увеличить тягу (+10%)</span>
+                <span className="hotkey-keys">
+                  <kbd className="kbd">W</kbd>
+                  <span className="kbd-sep">/</span>
+                  <kbd className="kbd">↑</kbd>
+                </span>
+              </li>
+              <li className="hotkey-item">
+                <span>Уменьшить тягу (−10%)</span>
+                <span className="hotkey-keys">
+                  <kbd className="kbd">S</kbd>
+                  <span className="kbd-sep">/</span>
+                  <kbd className="kbd">↓</kbd>
+                </span>
+              </li>
+              <li className="hotkey-item">
+                <span>Полная тяга (100%)</span>
+                <span className="hotkey-keys">
+                  <kbd className="kbd">F</kbd>
+                </span>
+              </li>
+              <li className="hotkey-item">
+                <span>Выключить двигатель (0%)</span>
+                <span className="hotkey-keys">
+                  <kbd className="kbd">X</kbd>
+                  <span className="kbd-sep">/</span>
+                  <kbd className="kbd">0</kbd>
+                </span>
+              </li>
+              <li className="hotkey-item">
+                <span>Начать новую попытку</span>
+                <span className="hotkey-keys">
+                  <kbd className="kbd">R</kbd>
+                </span>
+              </li>
+            </ul>
+          </section>
+        </div>
 
-          <div className="instruments-grid">
+        <section className="panel panel--grow center-column" aria-label="Сцена спуска и ручное управление">
+          <div className="scene-wrapper">
+            <LanderCanvas state={flightState} craft={craft} />
+
+            {flightState.outcome.kind === 'soft_landing' && (
+              <section className="outcome-overlay outcome-overlay--soft" role="status">
+                <div>
+                  <h2 className="outcome-title">Мягкая посадка!</h2>
+                  <p className="outcome-details">
+                    Касание: <strong>{flightState.outcome.touchdownSpeedMs.toFixed(2)} м/с</strong>{' '}
+                    (≤ {craft.softLandingMaxSpeedMs} м/с) · Топливо:{' '}
+                    <strong>{flightState.outcome.remainingFuelKg.toFixed(1)} кг</strong>{' '}
+                    ({flightState.outcome.returnReserveMet ? 'Резерв возврата сохранён' : `ниже резерва ${craft.returnReserveFuelKg} кг`}) ·{' '}
+                    <strong>{flightState.timeS.toFixed(1)} с</strong>
+                  </p>
+                </div>
+                <button type="button" className="btn btn--primary btn--small" onClick={handleRestart}>
+                  Новая попытка (R)
+                </button>
+              </section>
+            )}
+
+            {flightState.outcome.kind === 'hard_crash' && (
+              <section className="outcome-overlay outcome-overlay--crash" role="status">
+                <div>
+                  <h2 className="outcome-title">Жёсткий удар о поверхность Луны</h2>
+                  <p className="outcome-details">
+                    Скорость спуска: <strong>{flightState.outcome.touchdownSpeedMs.toFixed(2)} м/с</strong>{' '}
+                    (порог ≤ {flightState.outcome.maxAllowedSpeedMs} м/с)
+                    {flightState.outcome.fuelExhausted ? ' · Топливо выработано в полёте.' : ''}
+                  </p>
+                </div>
+                <button type="button" className="btn btn--primary btn--small" onClick={handleRestart}>
+                  Новая попытка (R)
+                </button>
+              </section>
+            )}
+
+            {flightState.outcome.kind === 'out_of_bounds' && (
+              <section className="outcome-overlay outcome-overlay--oob" role="status">
+                <div>
+                  <h2 className="outcome-title">Уход с траектории</h2>
+                  <p className="outcome-details">
+                    {flightState.outcome.reason === 'altitude_ceiling'
+                      ? `Превышен потолок высоты (${flightState.initialAltitudeM * ALTITUDE_CEILING_MULTIPLIER} м).`
+                      : `Превышен лимит времени манёвра (${MAX_FLIGHT_TIME_S} с).`}
+                  </p>
+                </div>
+                <button type="button" className="btn btn--primary btn--small" onClick={handleRestart}>
+                  Новая попытка (R)
+                </button>
+              </section>
+            )}
+          </div>
+
+          <div className="instruments-strip">
             <div className="metric-card">
               <div className="metric-label">Высота h</div>
               <div className="metric-value">{flightState.altitudeM.toFixed(1)} м</div>
@@ -271,7 +316,10 @@ export function TrainerFlightPage({ onExitToHome }: TrainerFlightPageProps) {
               <div className="metric-label">Топливо m_fuel</div>
               <div className="metric-value">{flightState.fuelKg.toFixed(1)} кг</div>
               <div className="fuel-bar-track" aria-hidden="true">
-                <div className="fuel-bar-fill" style={{ width: `${Math.max(0, Math.min(100, fuelPercent))}%` }} />
+                <div
+                  className="fuel-bar-fill"
+                  style={{ width: `${Math.max(0, Math.min(100, fuelPercent))}%` }}
+                />
                 <div
                   className="fuel-reserve-marker"
                   style={{ left: `${Math.max(0, Math.min(100, reservePercent))}%` }}
@@ -285,7 +333,7 @@ export function TrainerFlightPage({ onExitToHome }: TrainerFlightPageProps) {
               <div className="metric-value">{flightState.actualThrustN.toFixed(0)} Н</div>
               <div className="metric-sub">
                 {flightState.fuelKg <= 0 && !isFinished
-                  ? 'Топливо на исходе — двигатель выключен'
+                  ? 'Топливо на исходе'
                   : `${flightState.throttlePercent.toFixed(0)}% от F_max`}
               </div>
             </div>
@@ -322,17 +370,16 @@ export function TrainerFlightPage({ onExitToHome }: TrainerFlightPageProps) {
                 </button>
               ))}
             </div>
-            <div className="controls-hint">
-              Клавиатура: ↑/W (+10%), ↓/S (−10%), X/0 (0%), F (100%), R (новая попытка)
-            </div>
           </div>
         </section>
 
-        <TelemetryCharts
-          history={history}
-          craft={craft}
-          initialAltitudeM={flightState.initialAltitudeM}
-        />
+        <div className="right-column">
+          <TelemetryCharts
+            history={history}
+            craft={craft}
+            initialAltitudeM={flightState.initialAltitudeM}
+          />
+        </div>
       </main>
     </div>
   );

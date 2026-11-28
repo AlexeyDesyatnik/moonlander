@@ -30,10 +30,10 @@ export function CraftPassportCard({ craft }: CraftPassportCardProps) {
         <dt>Полная стартовая масса</dt>
         <dd>{totalStartMassKg.toFixed(0)} кг</dd>
 
-        <dt>Максимальная тяга (F_max)</dt>
+        <dt>Макс. тяга (F_max)</dt>
         <dd>{craft.maxThrustN.toFixed(0)} Н</dd>
 
-        <dt>Удельный расход топлива</dt>
+        <dt>Удельный расход</dt>
         <dd>{craft.specificFuelConsumptionKgPerNs.toFixed(4)} кг/(Н·с)</dd>
 
         <dt>Расход при 100% тяге</dt>

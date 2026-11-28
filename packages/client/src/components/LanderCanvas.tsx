@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ALTITUDE_CEILING_MULTIPLIER,
   type CraftConfig,
@@ -30,13 +30,24 @@ const STARS: ReadonlyArray<readonly [number, number, number]> = [
 
 export function LanderCanvas({ state, craft }: LanderCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [resizeTick, setResizeTick] = useState(0);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(() => setResizeTick((t) => t + 1));
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) {
       return;
     }
-    const prepared = prepareHiDpiCanvas(canvas, 420, 460);
+    const prepared = prepareHiDpiCanvas(canvas, 420, 360);
     if (!prepared) {
       return;
     }
@@ -236,15 +247,13 @@ export function LanderCanvas({ state, craft }: LanderCanvasProps) {
     ctx.fillText('0 м — Поверхность Луны', 8, groundY + 16);
 
     ctx.restore();
-  }, [state, craft]);
+  }, [state, craft, resizeTick]);
 
   return (
-    <div className="scene-wrapper">
-      <canvas
-        ref={canvasRef}
-        className="scene-canvas"
-        aria-label="Анимация спуска Посадочного модуля над поверхностью Луны"
-      />
-    </div>
+    <canvas
+      ref={canvasRef}
+      className="scene-canvas"
+      aria-label="Анимация спуска Посадочного модуля над поверхностью Луны"
+    />
   );
 }
