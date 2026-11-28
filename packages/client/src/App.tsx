@@ -79,6 +79,7 @@ export function App() {
     if (progression.currentStage === 'autopilot') {
       return (
         <AutopilotStagePage
+          key={`autopilot-${selectedLeague}`}
           craft={craft}
           progression={progression}
           onSelectLeague={setSelectedLeague}

@@ -1,0 +1,382 @@
+import * as Blockly from 'blockly/core';
+import 'blockly/blocks';
+import * as Ru from 'blockly/msg/ru';
+import type {
+  ArithmeticOperator,
+  AutopilotConstantId,
+  AutopilotSensorId,
+  ComparisonOperator,
+  LogicalOperator,
+} from '@moonlander/shared';
+
+export interface OptionMeta<T extends string> {
+  readonly id: T;
+  readonly label: string;
+}
+
+export const SENSOR_OPTIONS: readonly OptionMeta<AutopilotSensorId>[] = [
+  { id: 'altitude', label: 'Высота h (м)' },
+  { id: 'descent_speed', label: 'Скорость спуска v (м/с)' },
+  { id: 'fuel', label: 'Топливо m_fuel (кг)' },
+  { id: 'current_mass', label: 'Текущая масса m (кг)' },
+  { id: 'actual_thrust', label: 'Фактическая тяга F (Н)' },
+  { id: 'actual_throttle', label: 'Уровень тяги u (%)' },
+  { id: 'time', label: 'Время полёта t (с)' },
+];
+
+export const CONSTANT_OPTIONS: readonly OptionMeta<AutopilotConstantId>[] = [
+  { id: 'max_thrust', label: 'Макс. тяга F_max (Н)' },
+  { id: 'start_mass', label: 'Стартовая масса m_0 (кг)' },
+  { id: 'dry_mass', label: 'Сухая масса m_dry (кг)' },
+  { id: 'initial_fuel', label: 'Нач. топливо m_fuel_0 (кг)' },
+  { id: 'gravity', label: 'Ускорение Луны g (м/с²)' },
+  { id: 'soft_landing_max_speed', label: 'Порог посадки v_max (м/с)' },
+  { id: 'return_reserve_fuel', label: 'Резерв возврата m_res (кг)' },
+  { id: 'specific_fuel_consumption', label: 'Удельный расход k (кг/(Н·с))' },
+  { id: 'min_throttle_percent', label: 'Мин. дроссель u_min (%)' },
+  { id: 'max_thrust_rate', label: 'Скорость изм. тяги dF/dt (Н/с, 0 = мгнов.)' },
+];
+
+export const COMPARE_OPTIONS: ReadonlyArray<readonly [string, ComparisonOperator]> = [
+  ['<', 'lt'],
+  ['≤', 'lte'],
+  ['>', 'gt'],
+  ['≥', 'gte'],
+  ['=', 'eq'],
+  ['≠', 'neq'],
+];
+
+export const LOGICAL_OPTIONS: ReadonlyArray<readonly [string, LogicalOperator]> = [
+  ['И', 'and'],
+  ['ИЛИ', 'or'],
+];
+
+export const ARITHMETIC_OPTIONS: ReadonlyArray<readonly [string, ArithmeticOperator]> = [
+  ['+', 'add'],
+  ['−', 'sub'],
+  ['×', 'mul'],
+  ['÷', 'div'],
+];
+
+let blocksRegistered = false;
+
+export const MOONLANDER_BLOCKLY_THEME = Blockly.Theme.defineTheme('moonlander-dark', {
+  name: 'moonlander-dark',
+  base: Blockly.Themes.Classic,
+  blockStyles: {
+    logic_blocks: {
+      colourPrimary: '#2563eb',
+      colourSecondary: '#1d4ed8',
+      colourTertiary: '#60a5fa',
+    },
+    control_blocks: {
+      colourPrimary: '#d97706',
+      colourSecondary: '#b45309',
+      colourTertiary: '#fbbf24',
+    },
+    sensor_blocks: {
+      colourPrimary: '#0891b2',
+      colourSecondary: '#0e7490',
+      colourTertiary: '#22d3ee',
+    },
+    constant_blocks: {
+      colourPrimary: '#059669',
+      colourSecondary: '#047857',
+      colourTertiary: '#34d399',
+    },
+    math_blocks: {
+      colourPrimary: '#7c3aed',
+      colourSecondary: '#6d28d9',
+      colourTertiary: '#a78bfa',
+    },
+  },
+  categoryStyles: {
+    control_category: { colour: '#d97706' },
+    logic_category: { colour: '#2563eb' },
+    sensor_category: { colour: '#0891b2' },
+    constant_category: { colour: '#059669' },
+    math_category: { colour: '#7c3aed' },
+  },
+  componentStyles: {
+    workspaceBackgroundColour: '#080d18',
+    toolboxBackgroundColour: '#0f1729',
+    toolboxForegroundColour: '#eef3ff',
+    flyoutBackgroundColour: '#131e35',
+    flyoutForegroundColour: '#eef3ff',
+    flyoutOpacity: 0.96,
+    scrollbarColour: '#334a75',
+    scrollbarOpacity: 0.75,
+    insertionMarkerColour: '#22d3ee',
+    insertionMarkerOpacity: 0.45,
+    cursorColour: '#22d3ee',
+  },
+  fontStyle: {
+    family: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif',
+    weight: '600',
+    size: 12,
+  },
+});
+
+export function ensureMoonlanderBlocksRegistered(): void {
+  if (blocksRegistered) {
+    return;
+  }
+  blocksRegistered = true;
+
+  Blockly.setLocale(Ru as unknown as Record<string, string>);
+  Blockly.Msg['CONTROLS_IF_MSG_IF'] = 'ЕСЛИ';
+  Blockly.Msg['CONTROLS_IF_MSG_ELSEIF'] = 'ИНАЧЕ ЕСЛИ';
+  Blockly.Msg['CONTROLS_IF_MSG_ELSE'] = 'ИНАЧЕ';
+  Blockly.Msg['CONTROLS_IF_MSG_THEN'] = 'ТО';
+  Blockly.Msg['CONTROLS_IF_IF_TITLE_IF'] = 'ЕСЛИ';
+  Blockly.Msg['CONTROLS_IF_ELSEIF_TITLE_ELSEIF'] = 'ИНАЧЕ ЕСЛИ';
+  Blockly.Msg['CONTROLS_IF_ELSE_TITLE_ELSE'] = 'ИНАЧЕ';
+  Blockly.Msg['CONTROLS_IF_HELPURL'] = '';
+
+  Blockly.defineBlocksWithJsonArray([
+    {
+      type: 'ml_set_throttle',
+      message0: 'Установить тягу %1 %%',
+      args0: [
+        {
+          type: 'input_value',
+          name: 'VALUE',
+          check: 'Number',
+        },
+      ],
+      inputsInline: true,
+      previousStatement: null,
+      nextStatement: null,
+      style: 'control_blocks',
+      tooltip: 'Задаёт целевую тягу двигателя на текущем Шаге симуляции (зажимается в 0–100%).',
+      helpUrl: '',
+    },
+    {
+      type: 'ml_compare',
+      message0: '%1 %2 %3',
+      args0: [
+        { type: 'input_value', name: 'A', check: 'Number' },
+        {
+          type: 'field_dropdown',
+          name: 'OP',
+          options: COMPARE_OPTIONS.map(([label, op]) => [label, op]),
+        },
+        { type: 'input_value', name: 'B', check: 'Number' },
+      ],
+      inputsInline: true,
+      output: 'Boolean',
+      style: 'logic_blocks',
+      tooltip: 'Сравнивает два числовых значения.',
+      helpUrl: '',
+    },
+    {
+      type: 'ml_logic_op',
+      message0: '%1 %2 %3',
+      args0: [
+        { type: 'input_value', name: 'A', check: 'Boolean' },
+        {
+          type: 'field_dropdown',
+          name: 'OP',
+          options: LOGICAL_OPTIONS.map(([label, op]) => [label, op]),
+        },
+        { type: 'input_value', name: 'B', check: 'Boolean' },
+      ],
+      inputsInline: true,
+      output: 'Boolean',
+      style: 'logic_blocks',
+      tooltip: 'Объединяет два логических условия через И / ИЛИ.',
+      helpUrl: '',
+    },
+    {
+      type: 'ml_logic_not',
+      message0: 'НЕ %1',
+      args0: [{ type: 'input_value', name: 'BOOL', check: 'Boolean' }],
+      inputsInline: true,
+      output: 'Boolean',
+      style: 'logic_blocks',
+      tooltip: 'Инвертирует логическое условие.',
+      helpUrl: '',
+    },
+    {
+      type: 'ml_math_op',
+      message0: '%1 %2 %3',
+      args0: [
+        { type: 'input_value', name: 'A', check: 'Number' },
+        {
+          type: 'field_dropdown',
+          name: 'OP',
+          options: ARITHMETIC_OPTIONS.map(([label, op]) => [label, op]),
+        },
+        { type: 'input_value', name: 'B', check: 'Number' },
+      ],
+      inputsInline: true,
+      output: 'Number',
+      style: 'math_blocks',
+      tooltip: 'Выполняет базовую арифметическую операцию (+, −, ×, ÷).',
+      helpUrl: '',
+    },
+    {
+      type: 'ml_number',
+      message0: '%1',
+      args0: [
+        {
+          type: 'field_number',
+          name: 'NUM',
+          value: 0,
+        },
+      ],
+      output: 'Number',
+      style: 'math_blocks',
+      tooltip: 'Числовая константа.',
+      helpUrl: '',
+    },
+    {
+      type: 'ml_sensor',
+      message0: 'Датчик: %1',
+      args0: [
+        {
+          type: 'field_dropdown',
+          name: 'SENSOR',
+          options: SENSOR_OPTIONS.map((opt) => [opt.label, opt.id]),
+        },
+      ],
+      output: 'Number',
+      style: 'sensor_blocks',
+      tooltip: 'Текущее показание бортового датчика Посадочного модуля (в единицах СИ).',
+      helpUrl: '',
+    },
+    {
+      type: 'ml_constant',
+      message0: 'Паспорт: %1',
+      args0: [
+        {
+          type: 'field_dropdown',
+          name: 'CONSTANT',
+          options: CONSTANT_OPTIONS.map((opt) => [opt.label, opt.id]),
+        },
+      ],
+      output: 'Number',
+      style: 'constant_blocks',
+      tooltip:
+        'Открытая паспортная константа вашей Конфигурации аппарата (СИ). В Лигах с мгновенным откликом dF/dt = 0.',
+      helpUrl: '',
+    },
+  ]);
+}
+
+function numberShadow(value: number) {
+  return {
+    shadow: {
+      type: 'ml_number',
+      fields: { NUM: value },
+    },
+  };
+}
+
+export const MOONLANDER_TOOLBOX: Blockly.utils.toolbox.ToolboxDefinition = {
+  kind: 'categoryToolbox',
+  contents: [
+    {
+      kind: 'category',
+      name: 'Управление',
+      categorystyle: 'control_category',
+      contents: [
+        {
+          kind: 'block',
+          type: 'ml_set_throttle',
+          inputs: { VALUE: numberShadow(100) },
+        },
+        {
+          kind: 'block',
+          type: 'ml_set_throttle',
+          inputs: { VALUE: numberShadow(0) },
+        },
+      ],
+    },
+    {
+      kind: 'category',
+      name: 'Условия и логика',
+      categorystyle: 'logic_category',
+      contents: [
+        {
+          kind: 'block',
+          type: 'controls_if',
+        },
+        {
+          kind: 'block',
+          type: 'controls_if',
+          extraState: { hasElse: true },
+        },
+        {
+          kind: 'block',
+          type: 'controls_if',
+          extraState: { elseIfCount: 1, hasElse: true },
+        },
+        {
+          kind: 'block',
+          type: 'ml_compare',
+          fields: { OP: 'gt' },
+          inputs: {
+            A: { block: { type: 'ml_sensor', fields: { SENSOR: 'descent_speed' } } },
+            B: numberShadow(5),
+          },
+        },
+        {
+          kind: 'block',
+          type: 'ml_logic_op',
+          fields: { OP: 'and' },
+        },
+        {
+          kind: 'block',
+          type: 'ml_logic_op',
+          fields: { OP: 'or' },
+        },
+        {
+          kind: 'block',
+          type: 'ml_logic_not',
+        },
+      ],
+    },
+    {
+      kind: 'category',
+      name: 'Датчики',
+      categorystyle: 'sensor_category',
+      contents: SENSOR_OPTIONS.map((sensor) => ({
+        kind: 'block',
+        type: 'ml_sensor',
+        fields: { SENSOR: sensor.id },
+      })),
+    },
+    {
+      kind: 'category',
+      name: 'Паспорт аппарата',
+      categorystyle: 'constant_category',
+      contents: CONSTANT_OPTIONS.map((constant) => ({
+        kind: 'block',
+        type: 'ml_constant',
+        fields: { CONSTANT: constant.id },
+      })),
+    },
+    {
+      kind: 'category',
+      name: 'Арифметика',
+      categorystyle: 'math_category',
+      contents: [
+        {
+          kind: 'block',
+          type: 'ml_number',
+          fields: { NUM: 10 },
+        },
+        ...ARITHMETIC_OPTIONS.map(([, op]) => ({
+          kind: 'block',
+          type: 'ml_math_op',
+          fields: { OP: op },
+          inputs: {
+            A: numberShadow(1),
+            B: numberShadow(1),
+          },
+        })),
+      ],
+    },
+  ],
+};

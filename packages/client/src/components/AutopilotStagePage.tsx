@@ -1,15 +1,30 @@
+import { useCallback, useState } from 'react';
 import {
-  EARTH_MOON_DISTANCE_KM,
-  ONE_WAY_LIGHT_DELAY_S,
-  ROUND_TRIP_LIGHT_DELAY_S,
+  AUTOPILOT_MAX_DEPTH,
+  AUTOPILOT_MAX_NODES,
+  AUTOPILOT_PROGRAM_VERSION,
+  LEAGUE_DESCRIPTORS,
+  type AutopilotProgram,
   type CraftConfig,
   type League,
   type MissionProgression,
   type MissionStage,
 } from '@moonlander/shared';
+import {
+  createStarterScaffoldProgram,
+  loadAutopilotDraft,
+  saveAutopilotDraft,
+} from '../autopilot/draftStorage.js';
+import {
+  programToBlocklyState,
+  type BlocklyWorkspaceState,
+  type WorkspaceExtractionResult,
+} from '../autopilot/serializer.js';
+import { AutopilotBlockEditor } from './AutopilotBlockEditor.js';
 import { CraftPassportCard } from './CraftPassportCard.js';
 import { LeagueTopbarSwitch } from './LeagueSwitcher.js';
 import { MissionStageBar } from './MissionStageBar.js';
+import { ProvingGroundPanel } from './ProvingGroundPanel.js';
 
 interface AutopilotStagePageProps {
   readonly craft: CraftConfig;
@@ -19,6 +34,23 @@ interface AutopilotStagePageProps {
   readonly onExitToHome: () => void;
 }
 
+const EMPTY_PROGRAM: AutopilotProgram = {
+  version: AUTOPILOT_PROGRAM_VERSION,
+  statements: [],
+};
+
+function formatSavedTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  return date.toLocaleTimeString('ru-RU', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
 export function AutopilotStagePage({
   craft,
   progression,
@@ -26,16 +58,87 @@ export function AutopilotStagePage({
   onSelectStage,
   onExitToHome,
 }: AutopilotStagePageProps) {
+  const [initialDraft] = useState(() => loadAutopilotDraft(craft.league));
+  const [editorState, setEditorState] = useState<BlocklyWorkspaceState>(
+    () => initialDraft.blocklyState,
+  );
+  const [editorVersion, setEditorVersion] = useState<number>(0);
+  const [extraction, setExtraction] = useState<WorkspaceExtractionResult>(() => ({
+    program: initialDraft.program,
+    valid: true,
+    errors: [],
+    stats: { nodeCount: 0, maxDepth: 0 },
+  }));
+  const [programRevision, setProgramRevision] = useState<number>(0);
+  const [isDraftSaved, setIsDraftSaved] = useState<boolean>(() => initialDraft.isPersisted);
+  const [lastSavedAt, setLastSavedAt] = useState<string>(() =>
+    initialDraft.isPersisted ? formatSavedTime(initialDraft.updatedAtIso) : '',
+  );
+  const [showPassport, setShowPassport] = useState<boolean>(false);
+
+  const handleWorkspaceChange = useCallback(
+    (
+      nextExtraction: WorkspaceExtractionResult,
+      blocklyState: BlocklyWorkspaceState,
+      isUserEdit: boolean,
+    ) => {
+      setExtraction(nextExtraction);
+      if (isUserEdit) {
+        const saved = saveAutopilotDraft(craft.league, nextExtraction.program, blocklyState);
+        setIsDraftSaved(true);
+        setLastSavedAt(formatSavedTime(saved.updatedAtIso));
+        setProgramRevision((rev) => rev + 1);
+      }
+    },
+    [craft.league],
+  );
+
+  const applyProgramTemplate = useCallback(
+    (template: AutopilotProgram) => {
+      const nextBlocklyState = programToBlocklyState(template);
+      const saved = saveAutopilotDraft(craft.league, template, nextBlocklyState);
+      setEditorState(nextBlocklyState);
+      setEditorVersion((v) => v + 1);
+      setIsDraftSaved(true);
+      setLastSavedAt(formatSavedTime(saved.updatedAtIso));
+      setProgramRevision((rev) => rev + 1);
+    },
+    [craft.league],
+  );
+
+  const handleResetToStarter = useCallback(
+    () => applyProgramTemplate(createStarterScaffoldProgram()),
+    [applyProgramTemplate],
+  );
+
+  const handleClearWorkspace = useCallback(
+    () => applyProgramTemplate(EMPTY_PROGRAM),
+    [applyProgramTemplate],
+  );
+
+  const leagueName = LEAGUE_DESCRIPTORS[craft.league].name;
+  const nodesOverLimit = extraction.stats.nodeCount > AUTOPILOT_MAX_NODES;
+  const depthOverLimit = extraction.stats.maxDepth > AUTOPILOT_MAX_DEPTH;
+
   return (
-    <div className="flight-shell">
+    <div className="flight-shell autopilot-shell">
       <header className="topbar">
         <div className="topbar-left">
           <span className="topbar-title">Moonlander</span>
           <span className="badge badge--cyan">Свободный полёт</span>
           <LeagueTopbarSwitch selectedLeague={craft.league} onSelectLeague={onSelectLeague} />
+          <span className="badge badge--green">Бортовой отклик: 0.0 с</span>
         </div>
         <MissionStageBar progression={progression} onSelectStage={onSelectStage} />
         <div className="topbar-actions">
+          <button
+            type="button"
+            className={`btn btn--small ${showPassport ? 'btn--cyan' : 'btn--secondary'}`}
+            onClick={() => setShowPassport((prev) => !prev)}
+            aria-expanded={showPassport}
+          >
+            {showPassport ? 'Скрыть паспорт' : 'Паспорт аппарата'}
+          </button>
           <button
             type="button"
             className="btn btn--secondary btn--small"
@@ -46,85 +149,80 @@ export function AutopilotStagePage({
         </div>
       </header>
 
-      <main className="autopilot-grid">
-        <div className="left-column">
-          <CraftPassportCard craft={craft} />
-        </div>
-
-        <section className="panel autopilot-ready-card" aria-label="Этап миссии Автопилот">
-          <div className="badge-row">
-            <span className="badge badge--green">Этап миссии открыт</span>
-            <span className="badge badge--cyan">Задержка на борту: 0.0 с</span>
-          </div>
-
-          <h1 className="autopilot-title">Этап «Автопилот» разблокирован</h1>
-          <p className="autopilot-lead">
-            На этапе «Управление с Земли» радиосигнал проходил{' '}
-            <strong>{EARTH_MOON_DISTANCE_KM.toLocaleString('ru-RU')} км</strong> до Луны и обратно с
-            задержкой около <strong>{ONE_WAY_LIGHT_DELAY_S.toFixed(1)} с</strong> в одну сторону (
-            <strong>~{ROUND_TRIP_LIGHT_DELAY_S.toFixed(1)} с</strong> полного контура отклика).
-            Бортовой <strong>Автопилот</strong> выполняется прямо на{' '}
-            <strong>Посадочном модуле</strong> на каждом <strong>Шаге симуляции</strong> без
-            задержки сигнала.
-          </p>
-
-          <div className="autopilot-summary-grid">
-            <div className="metric-card">
-              <div className="metric-label">Тренажёр</div>
-              <div className="metric-value">
-                {progression.trainerSoftLandings > 0
-                  ? 'Мягкая посадка'
-                  : progression.trainerSkipped
-                    ? 'Пропущен'
-                    : 'Открыт'}
-              </div>
-              <div className="metric-sub">
-                Завершённых попыток: {progression.trainerAttempts}
-              </div>
+      <main className="autopilot-workspace">
+        <section
+          className="panel panel--grow constructor-panel"
+          aria-label="Конструктор автопилота"
+        >
+          <div className="constructor-header">
+            <div className="constructor-title-group">
+              <h1 className="panel-title">Конструктор автопилота</h1>
+              <span
+                className={`constructor-stat-pill ${
+                  nodesOverLimit || depthOverLimit ? 'constructor-stat-pill--error' : ''
+                }`}
+                title="Лимиты сложности дерева программы на один Шаг симуляции"
+              >
+                Узлов: {extraction.stats.nodeCount}/{AUTOPILOT_MAX_NODES} · Глубина:{' '}
+                {extraction.stats.maxDepth}/{AUTOPILOT_MAX_DEPTH}
+              </span>
+              <span className="constructor-save-pill" role="status">
+                {isDraftSaved
+                  ? `Черновик «${leagueName}» сохранён${lastSavedAt ? ` · ${lastSavedAt}` : ''}`
+                  : `Стартовый шаблон · ${leagueName}`}
+              </span>
             </div>
-
-            <div className="metric-card">
-              <div className="metric-label">Управление с Земли</div>
-              <div className="metric-value">{progression.earthControlAttempts} попыт.</div>
-              <div className="metric-sub">
-                Мягких посадок: {progression.earthControlSoftLandings}
-              </div>
-            </div>
-
-            <div className="metric-card">
-              <div className="metric-label">Бортовой отклик</div>
-              <div className="metric-value metric-value--ok">0.0 с</div>
-              <div className="metric-sub">Управление на каждом Шаге симуляции (0.1 с)</div>
-            </div>
-          </div>
-
-          <div className="autopilot-next-box">
-            <h2 className="panel-title">Что ждёт в Конструкторе автопилота</h2>
-            <p>
-              Визуальный <strong>Конструктор автопилота</strong> с <strong>Блоком формулы</strong>,
-              отладочный <strong>Полигон</strong> и зачётная <strong>Испытательная серия</strong>{' '}
-              будут подключены на следующем этапе разработки. Вы можете в любой момент переключать{' '}
-              <strong>Лигу</strong> или вернуться на ручные этапы, чтобы проверить поведение{' '}
-              <strong>Посадочного модуля</strong>.
-            </p>
-            <div className="autopilot-actions">
+            <div className="constructor-actions">
               <button
                 type="button"
-                className="btn btn--secondary"
-                onClick={() => onSelectStage('earth_control')}
+                className="btn btn--secondary btn--small"
+                onClick={handleResetToStarter}
+                title="Загрузить стартовый шаблон Автопилота для текущей Лиги"
               >
-                ← Вернуться в «Управление с Земли»
+                Базовый шаблон
               </button>
               <button
                 type="button"
-                className="btn btn--secondary"
-                onClick={() => onSelectStage('trainer')}
+                className="btn btn--secondary btn--small"
+                onClick={handleClearWorkspace}
+                title="Очистить рабочую область конструктора"
               >
-                ← Вернуться в «Тренажёр»
+                Очистить
               </button>
             </div>
+          </div>
+
+          {extraction.errors.length > 0 && (
+            <div className="constructor-errors" role="alert">
+              {extraction.errors.map((err, idx) => (
+                <div key={`${idx}-${err}`}>⚠ {err}</div>
+              ))}
+            </div>
+          )}
+
+          <div className="constructor-canvas-wrap">
+            <AutopilotBlockEditor
+              key={`${craft.league}-${editorVersion}`}
+              initialBlocklyState={editorState}
+              onWorkspaceChange={handleWorkspaceChange}
+            />
           </div>
         </section>
+
+        <div className="autopilot-right-col">
+          {showPassport && (
+            <div className="autopilot-passport-drawer">
+              <CraftPassportCard craft={craft} />
+            </div>
+          )}
+
+          <ProvingGroundPanel
+            craft={craft}
+            program={extraction.program}
+            programValid={extraction.valid}
+            programRevision={programRevision}
+          />
+        </div>
       </main>
     </div>
   );

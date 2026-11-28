@@ -5,3 +5,5 @@ export * from './simulation.js';
 export * from './progression.js';
 export * from './earthControl.js';
 export * from './craftGenerator.js';
+export * from './autopilot.js';
+export * from './provingGround.js';

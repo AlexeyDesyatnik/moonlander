@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@moonlander/shared": "0.1.0",
+    "blockly": "^13.5.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
