@@ -1700,12 +1700,6 @@ button {
   height: 100%;
 }
 
-.return-earth-replay-btn {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-}
-
 .ts-replay-toolbar {
   display: flex;
   flex-wrap: wrap;

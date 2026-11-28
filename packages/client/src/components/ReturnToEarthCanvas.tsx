@@ -164,7 +164,6 @@ function drawLanderSilhouette(
 
 export function ReturnToEarthCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [replaySeed, setReplaySeed] = useState(0);
   const [resizeTick, setResizeTick] = useState(0);
 
   useEffect(() => {
@@ -407,7 +406,7 @@ export function ReturnToEarthCanvas() {
 
     rafId = window.requestAnimationFrame(renderFrame);
     return () => window.cancelAnimationFrame(rafId);
-  }, [replaySeed, resizeTick]);
+  }, [resizeTick]);
 
   return (
     <div className="return-earth-wrap">
@@ -416,13 +415,6 @@ export function ReturnToEarthCanvas() {
         className="return-earth-canvas"
         aria-label="Анимация взлёта Посадочного модуля с Луны к Земле"
       />
-      <button
-        type="button"
-        className="btn btn--secondary btn--small return-earth-replay-btn"
-        onClick={() => setReplaySeed((s) => s + 1)}
-      >
-        ↺ Повторить взлёт
-      </button>
     </div>
   );
 }
