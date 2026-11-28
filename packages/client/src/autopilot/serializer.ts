@@ -1,9 +1,12 @@
-import type * as Blockly from 'blockly/core';
+import * as Blockly from 'blockly/core';
 import {
   AUTOPILOT_PROGRAM_VERSION,
   validateAutopilotProgram,
+  validateFormula,
+  validateLocalVariableName,
   type ArithmeticOperator,
   type AutopilotConstantId,
+  type AutopilotMemorySlot,
   type AutopilotProgram,
   type AutopilotSensorId,
   type AutopilotStatement,
@@ -31,12 +34,18 @@ const FALLBACK_FALSE_EXPR: BooleanExpression = {
   right: { kind: 'number', value: 1 },
 };
 
+interface ExtractionContext {
+  readonly issues: string[];
+  readonly blockWarnings: Map<Blockly.Block, string | null>;
+}
+
 function extractNumericExpression(
   block: Blockly.Block | null,
-  issues: string[],
+  declaredLocals: ReadonlySet<string>,
+  ctx: ExtractionContext,
 ): NumericExpression {
   if (!block) {
-    issues.push('Заполните пустой числовой слот в одном из блоков.');
+    ctx.issues.push('Заполните пустой числовой слот в одном из блоков.');
     return { kind: 'number', value: 0 };
   }
 
@@ -44,7 +53,7 @@ function extractNumericExpression(
     case 'ml_number': {
       const raw = Number(block.getFieldValue('NUM'));
       if (!Number.isFinite(raw)) {
-        issues.push('Числовой блок содержит некорректное значение.');
+        ctx.issues.push('Числовой блок содержит некорректное значение.');
         return { kind: 'number', value: 0 };
       }
       return { kind: 'number', value: raw };
@@ -57,60 +66,91 @@ function extractNumericExpression(
       const constant = String(block.getFieldValue('CONSTANT')) as AutopilotConstantId;
       return { kind: 'constant', constant };
     }
+    case 'ml_formula': {
+      const expression = String(block.getFieldValue('EXPR') ?? '');
+      const check = validateFormula(expression, { allowedLocals: declaredLocals });
+      ctx.blockWarnings.set(block, check.valid ? null : check.error.message);
+      return { kind: 'formula', expression };
+    }
+    case 'ml_get_local': {
+      const name = String(block.getFieldValue('NAME') ?? '').trim();
+      const nameCheck = validateLocalVariableName(name);
+      if (!nameCheck.valid) {
+        ctx.blockWarnings.set(block, nameCheck.message);
+      } else if (!declaredLocals.has(nameCheck.name)) {
+        ctx.blockWarnings.set(
+          block,
+          `Переменная «${nameCheck.name}» ещё не объявлена выше в программе.`,
+        );
+      } else {
+        ctx.blockWarnings.set(block, null);
+      }
+      return { kind: 'local_var', name };
+    }
+    case 'ml_get_memory': {
+      const slot = String(block.getFieldValue('SLOT')) as AutopilotMemorySlot;
+      return { kind: 'memory_get', slot };
+    }
     case 'ml_math_op': {
       const op = String(block.getFieldValue('OP')) as ArithmeticOperator;
-      const left = extractNumericExpression(block.getInputTargetBlock('A'), issues);
-      const right = extractNumericExpression(block.getInputTargetBlock('B'), issues);
+      const left = extractNumericExpression(block.getInputTargetBlock('A'), declaredLocals, ctx);
+      const right = extractNumericExpression(block.getInputTargetBlock('B'), declaredLocals, ctx);
       return { kind: 'binary_arith', op, left, right };
     }
     default:
-      issues.push(`Неподдерживаемый числовой блок: «${block.type}».`);
+      ctx.issues.push(`Неподдерживаемый числовой блок: «${block.type}».`);
       return { kind: 'number', value: 0 };
   }
 }
 
 function extractBooleanExpression(
   block: Blockly.Block | null,
-  issues: string[],
+  declaredLocals: ReadonlySet<string>,
+  ctx: ExtractionContext,
 ): BooleanExpression {
   if (!block) {
-    issues.push('Заполните пустой слот логического условия.');
+    ctx.issues.push('Заполните пустой слот логического условия.');
     return FALLBACK_FALSE_EXPR;
   }
 
   switch (block.type) {
     case 'ml_compare': {
       const op = String(block.getFieldValue('OP')) as ComparisonOperator;
-      const left = extractNumericExpression(block.getInputTargetBlock('A'), issues);
-      const right = extractNumericExpression(block.getInputTargetBlock('B'), issues);
+      const left = extractNumericExpression(block.getInputTargetBlock('A'), declaredLocals, ctx);
+      const right = extractNumericExpression(block.getInputTargetBlock('B'), declaredLocals, ctx);
       return { kind: 'compare', op, left, right };
     }
     case 'ml_logic_op': {
       const op = String(block.getFieldValue('OP')) as LogicalOperator;
-      const left = extractBooleanExpression(block.getInputTargetBlock('A'), issues);
-      const right = extractBooleanExpression(block.getInputTargetBlock('B'), issues);
+      const left = extractBooleanExpression(block.getInputTargetBlock('A'), declaredLocals, ctx);
+      const right = extractBooleanExpression(block.getInputTargetBlock('B'), declaredLocals, ctx);
       return { kind: 'logical', op, left, right };
     }
     case 'ml_logic_not': {
-      const operand = extractBooleanExpression(block.getInputTargetBlock('BOOL'), issues);
+      const operand = extractBooleanExpression(
+        block.getInputTargetBlock('BOOL'),
+        declaredLocals,
+        ctx,
+      );
       return { kind: 'not', operand };
     }
     default:
-      issues.push(`Неподдерживаемый логический блок: «${block.type}».`);
+      ctx.issues.push(`Неподдерживаемый логический блок: «${block.type}».`);
       return FALLBACK_FALSE_EXPR;
   }
 }
 
 function extractStatementChain(
   firstBlock: Blockly.Block | null,
-  issues: string[],
+  declaredLocals: Set<string>,
+  ctx: ExtractionContext,
 ): AutopilotStatement[] {
   const statements: AutopilotStatement[] = [];
   let current: Blockly.Block | null = firstBlock;
 
   while (current) {
     if (current.isEnabled()) {
-      const stmt = extractStatement(current, issues);
+      const stmt = extractStatement(current, declaredLocals, ctx);
       if (stmt) {
         statements.push(stmt);
       }
@@ -123,51 +163,135 @@ function extractStatementChain(
 
 function extractStatement(
   block: Blockly.Block,
-  issues: string[],
+  declaredLocals: Set<string>,
+  ctx: ExtractionContext,
 ): AutopilotStatement | null {
   switch (block.type) {
     case 'ml_set_throttle': {
-      const value = extractNumericExpression(block.getInputTargetBlock('VALUE'), issues);
+      const value = extractNumericExpression(
+        block.getInputTargetBlock('VALUE'),
+        declaredLocals,
+        ctx,
+      );
       return { kind: 'set_throttle', value };
+    }
+    case 'ml_set_local': {
+      const name = String(block.getFieldValue('NAME') ?? '').trim();
+      const value = extractNumericExpression(
+        block.getInputTargetBlock('VALUE'),
+        declaredLocals,
+        ctx,
+      );
+      const nameCheck = validateLocalVariableName(name);
+      ctx.blockWarnings.set(block, nameCheck.valid ? null : nameCheck.message);
+      if (nameCheck.valid) {
+        declaredLocals.add(nameCheck.name);
+      }
+      return { kind: 'set_local', name, value };
+    }
+    case 'ml_set_memory': {
+      const slot = String(block.getFieldValue('SLOT')) as AutopilotMemorySlot;
+      const value = extractNumericExpression(
+        block.getInputTargetBlock('VALUE'),
+        declaredLocals,
+        ctx,
+      );
+      return { kind: 'set_memory', slot, value };
     }
     case 'controls_if': {
       const branches: ConditionalBranch[] = [];
+      const postIfLocals = new Set(declaredLocals);
       let index = 0;
       while (block.getInput(`IF${index}`)) {
         const condition = extractBooleanExpression(
           block.getInputTargetBlock(`IF${index}`),
-          issues,
+          declaredLocals,
+          ctx,
         );
-        const body = extractStatementChain(block.getInputTargetBlock(`DO${index}`), issues);
+        const branchLocals = new Set(declaredLocals);
+        const body = extractStatementChain(block.getInputTargetBlock(`DO${index}`), branchLocals, ctx);
+        for (const name of branchLocals) {
+          postIfLocals.add(name);
+        }
         branches.push({ condition, body });
         index += 1;
       }
       const elseInput = block.getInput('ELSE');
-      const elseBody = elseInput
-        ? extractStatementChain(block.getInputTargetBlock('ELSE'), issues)
-        : undefined;
+      let elseBody: AutopilotStatement[] | undefined;
+      if (elseInput) {
+        const elseLocals = new Set(declaredLocals);
+        elseBody = extractStatementChain(block.getInputTargetBlock('ELSE'), elseLocals, ctx);
+        for (const name of elseLocals) {
+          postIfLocals.add(name);
+        }
+      }
+      for (const name of postIfLocals) {
+        declaredLocals.add(name);
+      }
       return elseBody !== undefined
         ? { kind: 'if', branches, elseBody }
         : { kind: 'if', branches };
     }
     default:
-      issues.push(`Неподдерживаемый блок команды: «${block.type}».`);
+      ctx.issues.push(`Неподдерживаемый блок команды: «${block.type}».`);
       return null;
+  }
+}
+
+const lastAppliedWarning = new WeakMap<Blockly.Block, string | null>();
+
+function applyBlockWarningsSafely(
+  workspace: Blockly.Workspace,
+  blockWarnings: Map<Blockly.Block, string | null>,
+  declaredLocals: ReadonlySet<string>,
+): void {
+  // Also validate detached formula/local blocks in the workspace so typing gives instant feedback
+  for (const block of workspace.getAllBlocks(false)) {
+    if (!blockWarnings.has(block)) {
+      if (block.type === 'ml_formula') {
+        const expr = String(block.getFieldValue('EXPR') ?? '');
+        const check = validateFormula(expr, { allowedLocals: declaredLocals });
+        blockWarnings.set(block, check.valid ? null : check.error.message);
+      } else if (block.type === 'ml_set_local' || block.type === 'ml_get_local') {
+        const name = String(block.getFieldValue('NAME') ?? '').trim();
+        const check = validateLocalVariableName(name);
+        blockWarnings.set(block, check.valid ? null : check.message);
+      }
+    }
+  }
+
+  Blockly.Events.disable();
+  try {
+    for (const [block, nextWarning] of blockWarnings.entries()) {
+      const prevWarning = lastAppliedWarning.get(block) ?? null;
+      if (prevWarning !== nextWarning) {
+        block.setWarningText(nextWarning, 'moonlander_validation');
+        lastAppliedWarning.set(block, nextWarning);
+      }
+    }
+  } finally {
+    Blockly.Events.enable();
   }
 }
 
 export function extractAutopilotFromWorkspace(
   workspace: Blockly.Workspace,
 ): WorkspaceExtractionResult {
-  const issues: string[] = [];
+  const ctx: ExtractionContext = {
+    issues: [],
+    blockWarnings: new Map(),
+  };
   const topBlocks = workspace
     .getTopBlocks(true)
     .filter((block) => !block.outputConnection);
 
+  const declaredLocals = new Set<string>();
   const statements: AutopilotStatement[] = [];
   for (const topBlock of topBlocks) {
-    statements.push(...extractStatementChain(topBlock, issues));
+    statements.push(...extractStatementChain(topBlock, declaredLocals, ctx));
   }
+
+  applyBlockWarningsSafely(workspace, ctx.blockWarnings, declaredLocals);
 
   const program: AutopilotProgram = {
     version: AUTOPILOT_PROGRAM_VERSION,
@@ -176,7 +300,7 @@ export function extractAutopilotFromWorkspace(
 
   const validation = validateAutopilotProgram(program);
   const allErrors = [
-    ...issues,
+    ...ctx.issues,
     ...(validation.valid ? [] : validation.errors.map((err) => err.message)),
   ];
 
@@ -206,6 +330,12 @@ function serializeNumericExpression(expr: NumericExpression): SerializedBlock {
       return { type: 'ml_sensor', fields: { SENSOR: expr.sensor } };
     case 'constant':
       return { type: 'ml_constant', fields: { CONSTANT: expr.constant } };
+    case 'formula':
+      return { type: 'ml_formula', fields: { EXPR: expr.expression } };
+    case 'local_var':
+      return { type: 'ml_get_local', fields: { NAME: expr.name } };
+    case 'memory_get':
+      return { type: 'ml_get_memory', fields: { SLOT: expr.slot } };
     case 'binary_arith':
       return {
         type: 'ml_math_op',
@@ -277,6 +407,22 @@ function serializeStatement(stmt: AutopilotStatement): SerializedBlock {
     case 'set_throttle':
       return {
         type: 'ml_set_throttle',
+        inputs: {
+          VALUE: { block: serializeNumericExpression(stmt.value) },
+        },
+      };
+    case 'set_local':
+      return {
+        type: 'ml_set_local',
+        fields: { NAME: stmt.name },
+        inputs: {
+          VALUE: { block: serializeNumericExpression(stmt.value) },
+        },
+      };
+    case 'set_memory':
+      return {
+        type: 'ml_set_memory',
+        fields: { SLOT: stmt.slot },
         inputs: {
           VALUE: { block: serializeNumericExpression(stmt.value) },
         },

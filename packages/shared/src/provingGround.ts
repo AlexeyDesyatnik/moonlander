@@ -8,6 +8,7 @@ import {
   type AutopilotRuntimeWarning,
 } from './autopilot.js';
 import { getNominalInitialConditions } from './craftGenerator.js';
+import { createInitialAutopilotMemory, type AutopilotMemoryState } from './formula.js';
 import { createSeededRng, pickStepped } from './rng.js';
 import { createInitialFlightState, stepFlight } from './simulation.js';
 import type { CraftConfig, FlightState, InitialConditions, League } from './types.js';
@@ -32,11 +33,13 @@ export interface ProvingGroundWarningEvent {
 export interface AutopilotFlightStepResult {
   readonly state: FlightState;
   readonly commandedThrottlePercent: number;
+  readonly memory: AutopilotMemoryState;
   readonly warnings: readonly AutopilotRuntimeWarning[];
 }
 
 export interface ProvingGroundFlightResult {
   readonly finalState: FlightState;
+  readonly finalMemory: AutopilotMemoryState;
   readonly samples: readonly ProvingGroundSample[];
   readonly warnings: readonly ProvingGroundWarningEvent[];
 }
@@ -78,21 +81,24 @@ export function stepAutopilotFlight(
   craft: CraftConfig,
   program: AutopilotProgram,
   limits: AutopilotLimits = DEFAULT_AUTOPILOT_LIMITS,
+  memory: AutopilotMemoryState = createInitialAutopilotMemory(),
 ): AutopilotFlightStepResult {
   if (state.outcome.kind !== 'in_flight') {
     return {
       state,
       commandedThrottlePercent: 0,
+      memory,
       warnings: [],
     };
   }
 
-  const evalResult = evaluateAutopilotStep(program, state, craft, limits);
+  const evalResult = evaluateAutopilotStep(program, state, craft, limits, memory);
   const nextState = stepFlight(state, craft, evalResult.throttlePercent);
 
   return {
     state: nextState,
     commandedThrottlePercent: evalResult.throttlePercent,
+    memory: evalResult.nextMemory,
     warnings: evalResult.warnings,
   };
 }
@@ -109,20 +115,23 @@ export function runProvingGroundFlight(
   }
 
   let state = createInitialFlightState(craft, initialConditions);
+  let memory = createInitialAutopilotMemory();
   const samples: ProvingGroundSample[] = [toProvingGroundSample(state, 0)];
   const warnings: ProvingGroundWarningEvent[] = [];
 
   while (state.outcome.kind === 'in_flight') {
-    const stepResult = stepAutopilotFlight(state, craft, validation.program, limits);
+    const stepResult = stepAutopilotFlight(state, craft, validation.program, limits, memory);
     for (const warning of stepResult.warnings) {
       warnings.push({ timeS: state.timeS, warning });
     }
     state = stepResult.state;
+    memory = stepResult.memory;
     samples.push(toProvingGroundSample(state, stepResult.commandedThrottlePercent));
   }
 
   return {
     finalState: state,
+    finalMemory: memory,
     samples,
     warnings,
   };

@@ -1,12 +1,14 @@
 import * as Blockly from 'blockly/core';
 import 'blockly/blocks';
 import * as Ru from 'blockly/msg/ru';
-import type {
-  ArithmeticOperator,
-  AutopilotConstantId,
-  AutopilotSensorId,
-  ComparisonOperator,
-  LogicalOperator,
+import {
+  AUTOPILOT_MEMORY_SLOTS,
+  type ArithmeticOperator,
+  type AutopilotConstantId,
+  type AutopilotMemorySlot,
+  type AutopilotSensorId,
+  type ComparisonOperator,
+  type LogicalOperator,
 } from '@moonlander/shared';
 
 export interface OptionMeta<T extends string> {
@@ -50,9 +52,16 @@ export const CONSTANT_OPTIONS: readonly OptionMeta<AutopilotConstantId>[] = [
   {
     id: 'max_thrust_rate',
     label: 'dF/dt (Н/с)',
-    description: 'Скорость изменения тяги dF/dt (Н/с; 0 при мгновенном отклике)',
+    description: 'Скорость изменения тяги dF/dt (в формуле: dF_dt; 0 при мгновенном отклике)',
   },
 ];
+
+export const MEMORY_OPTIONS: readonly OptionMeta<AutopilotMemorySlot>[] =
+  AUTOPILOT_MEMORY_SLOTS.map((slot, idx) => ({
+    id: slot,
+    label: slot,
+    description: `Ячейка межшаговой памяти №${idx + 1} (${slot}): обнуляется перед каждым спуском и сохраняет значение между Шагами симуляции`,
+  }));
 
 const SENSOR_DESC_BY_ID: Readonly<Record<string, string>> = Object.fromEntries(
   SENSOR_OPTIONS.map((opt) => [opt.id, opt.description]),
@@ -60,6 +69,10 @@ const SENSOR_DESC_BY_ID: Readonly<Record<string, string>> = Object.fromEntries(
 
 const CONSTANT_DESC_BY_ID: Readonly<Record<string, string>> = Object.fromEntries(
   CONSTANT_OPTIONS.map((opt) => [opt.id, opt.description]),
+);
+
+const MEMORY_DESC_BY_ID: Readonly<Record<string, string>> = Object.fromEntries(
+  MEMORY_OPTIONS.map((opt) => [opt.id, opt.description]),
 );
 
 export const COMPARE_OPTIONS: ReadonlyArray<readonly [string, ComparisonOperator]> = [
@@ -114,6 +127,21 @@ export const MOONLANDER_BLOCKLY_THEME = Blockly.Theme.defineTheme('moonlander-da
       colourSecondary: '#6d28d9',
       colourTertiary: '#a78bfa',
     },
+    formula_blocks: {
+      colourPrimary: '#9333ea',
+      colourSecondary: '#7e22ce',
+      colourTertiary: '#d8b4fe',
+    },
+    variable_blocks: {
+      colourPrimary: '#db2777',
+      colourSecondary: '#be185d',
+      colourTertiary: '#f472b6',
+    },
+    memory_blocks: {
+      colourPrimary: '#4f46e5',
+      colourSecondary: '#4338ca',
+      colourTertiary: '#818cf8',
+    },
   },
   categoryStyles: {
     control_category: { colour: '#d97706' },
@@ -121,6 +149,7 @@ export const MOONLANDER_BLOCKLY_THEME = Blockly.Theme.defineTheme('moonlander-da
     sensor_category: { colour: '#0891b2' },
     constant_category: { colour: '#059669' },
     math_category: { colour: '#7c3aed' },
+    variables_category: { colour: '#4f46e5' },
   },
   componentStyles: {
     workspaceBackgroundColour: '#080d18',
@@ -283,6 +312,98 @@ export function ensureMoonlanderBlocksRegistered(): void {
       style: 'constant_blocks',
       helpUrl: '',
     },
+    {
+      type: 'ml_formula',
+      message0: 'ƒ %1',
+      args0: [
+        {
+          type: 'field_input',
+          name: 'EXPR',
+          text: 'max(0, v - v_max)',
+          spellcheck: false,
+        },
+      ],
+      output: 'Number',
+      style: 'formula_blocks',
+      tooltip:
+        'Блок формулы: операторы +, -, *, /, ^, скобки и функции sqrt, ln, exp, abs, min, max. Доступны датчики (h, v, m, m_fuel, F, u, t), паспорт (F_max, m_0, m_dry, m_fuel_0, g, v_max, m_res, k, u_min, dF_dt), локальные переменные и память (mem1..mem4).',
+      helpUrl: '',
+    },
+    {
+      type: 'ml_set_local',
+      message0: 'Пусть %1 = %2',
+      args0: [
+        {
+          type: 'field_input',
+          name: 'NAME',
+          text: 'a_brake',
+          spellcheck: false,
+        },
+        {
+          type: 'input_value',
+          name: 'VALUE',
+          check: 'Number',
+        },
+      ],
+      inputsInline: true,
+      previousStatement: null,
+      nextStatement: null,
+      style: 'variable_blocks',
+      tooltip:
+        'Сохраняет промежуточный расчёт в локальную переменную текущего Шага симуляции (доступна ниже в блоках и в Блоке формулы).',
+      helpUrl: '',
+    },
+    {
+      type: 'ml_get_local',
+      message0: 'Перем. %1',
+      args0: [
+        {
+          type: 'field_input',
+          name: 'NAME',
+          text: 'a_brake',
+          spellcheck: false,
+        },
+      ],
+      output: 'Number',
+      style: 'variable_blocks',
+      tooltip: 'Читает значение локальной переменной текущего Шага симуляции.',
+      helpUrl: '',
+    },
+    {
+      type: 'ml_set_memory',
+      message0: 'Память %1 = %2',
+      args0: [
+        {
+          type: 'field_dropdown',
+          name: 'SLOT',
+          options: MEMORY_OPTIONS.map((opt) => [opt.label, opt.id]),
+        },
+        {
+          type: 'input_value',
+          name: 'VALUE',
+          check: 'Number',
+        },
+      ],
+      inputsInline: true,
+      previousStatement: null,
+      nextStatement: null,
+      style: 'memory_blocks',
+      helpUrl: '',
+    },
+    {
+      type: 'ml_get_memory',
+      message0: 'Память %1',
+      args0: [
+        {
+          type: 'field_dropdown',
+          name: 'SLOT',
+          options: MEMORY_OPTIONS.map((opt) => [opt.label, opt.id]),
+        },
+      ],
+      output: 'Number',
+      style: 'memory_blocks',
+      helpUrl: '',
+    },
   ]);
 
   const sensorDef = Blockly.Blocks['ml_sensor'];
@@ -307,6 +428,20 @@ export function ensureMoonlanderBlocksRegistered(): void {
         return `Паспорт аппарата: ${CONSTANT_DESC_BY_ID[id] ?? id}`;
       });
     };
+  }
+
+  for (const blockType of ['ml_set_memory', 'ml_get_memory'] as const) {
+    const memDef = Blockly.Blocks[blockType];
+    if (memDef) {
+      const origInit = memDef.init;
+      memDef.init = function initMemoryTooltip(this: Blockly.Block) {
+        origInit.call(this);
+        this.setTooltip(() => {
+          const slot = String(this.getFieldValue('SLOT'));
+          return MEMORY_DESC_BY_ID[slot] ?? slot;
+        });
+      };
+    }
   }
 }
 
@@ -405,9 +540,14 @@ export const MOONLANDER_TOOLBOX: Blockly.utils.toolbox.ToolboxDefinition = {
     },
     {
       kind: 'category',
-      name: 'Арифметика',
+      name: 'Формулы и арифметика',
       categorystyle: 'math_category',
       contents: [
+        {
+          kind: 'block',
+          type: 'ml_formula',
+          fields: { EXPR: 'max(0, v - v_max)' },
+        },
         {
           kind: 'block',
           type: 'ml_number',
@@ -422,6 +562,42 @@ export const MOONLANDER_TOOLBOX: Blockly.utils.toolbox.ToolboxDefinition = {
             B: numberShadow(1),
           },
         })),
+      ],
+    },
+    {
+      kind: 'category',
+      name: 'Переменные и память',
+      categorystyle: 'variables_category',
+      contents: [
+        {
+          kind: 'block',
+          type: 'ml_set_local',
+          fields: { NAME: 'a_brake' },
+          inputs: {
+            VALUE: {
+              block: {
+                type: 'ml_formula',
+                fields: { EXPR: 'F_max / m - g' },
+              },
+            },
+          },
+        },
+        {
+          kind: 'block',
+          type: 'ml_get_local',
+          fields: { NAME: 'a_brake' },
+        },
+        {
+          kind: 'block',
+          type: 'ml_set_memory',
+          fields: { SLOT: 'mem1' },
+          inputs: { VALUE: numberShadow(0) },
+        },
+        {
+          kind: 'block',
+          type: 'ml_get_memory',
+          fields: { SLOT: 'mem1' },
+        },
       ],
     },
   ],

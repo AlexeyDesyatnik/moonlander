@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ALTITUDE_CEILING_MULTIPLIER,
+  AUTOPILOT_MEMORY_SLOTS,
   MAX_FLIGHT_TIME_S,
   SIMULATION_DT_S,
+  createInitialAutopilotMemory,
   createInitialFlightState,
   generateProvingGroundInitialConditions,
+  programUsesMemory,
   stepAutopilotFlight,
+  type AutopilotMemoryState,
   type AutopilotProgram,
   type AutopilotRuntimeWarning,
   type CraftConfig,
@@ -38,6 +42,13 @@ function toTelemetryPoint(state: FlightState): TelemetryPoint {
     descentSpeedMs: state.descentSpeedMs,
     thrustN: state.actualThrustN,
   };
+}
+
+function formatMemoryValue(value: number): string {
+  if (Math.abs(value) >= 1000 || (value !== 0 && Math.abs(value) < 0.01)) {
+    return value.toExponential(2);
+  }
+  return Number.isInteger(value) ? String(value) : value.toFixed(2);
 }
 
 function createRandomSeed(): string {
@@ -76,9 +87,13 @@ export function ProvingGroundPanel({
     toTelemetryPoint(initialFlightState),
   ]);
   const [commandedThrottle, setCommandedThrottle] = useState<number>(0);
+  const [memoryState, setMemoryState] = useState<AutopilotMemoryState>(() =>
+    createInitialAutopilotMemory(),
+  );
   const [runtimeWarnings, setRuntimeWarnings] = useState<readonly AutopilotRuntimeWarning[]>([]);
 
   const stateRef = useRef<FlightState>(flightState);
+  const memoryRef = useRef<AutopilotMemoryState>(memoryState);
   const statusRef = useRef<RunStatus>(runStatus);
   const speedRef = useRef<PlaybackSpeed>(playbackSpeed);
   const activeProgramRef = useRef<AutopilotProgram>(program);
@@ -90,7 +105,9 @@ export function ProvingGroundPanel({
 
   const initializeFlightRun = useCallback(
     (nextState: FlightState, nextStatus: 'idle' | 'running', nextProgram?: AutopilotProgram) => {
+      const freshMemory = createInitialAutopilotMemory();
       stateRef.current = nextState;
+      memoryRef.current = freshMemory;
       if (nextProgram) {
         activeProgramRef.current = nextProgram;
       }
@@ -98,6 +115,7 @@ export function ProvingGroundPanel({
       setFlightState(nextState);
       setHistory([toTelemetryPoint(nextState)]);
       setCommandedThrottle(0);
+      setMemoryState(freshMemory);
       setRuntimeWarnings([]);
       setRunStatus(nextStatus);
     },
@@ -165,8 +183,11 @@ export function ProvingGroundPanel({
             stateRef.current,
             craftRef.current,
             activeProgramRef.current,
+            undefined,
+            memoryRef.current,
           );
           stateRef.current = stepResult.state;
+          memoryRef.current = stepResult.memory;
           lastCommanded = stepResult.commandedThrottlePercent;
           newPoints.push(toTelemetryPoint(stepResult.state));
           if (stepResult.warnings.length > 0) {
@@ -182,15 +203,17 @@ export function ProvingGroundPanel({
 
         if (newPoints.length > 0) {
           setFlightState(stateRef.current);
+          setMemoryState(memoryRef.current);
           setCommandedThrottle(lastCommanded);
           setHistory((prev) => [...prev, ...newPoints]);
           if (newWarnings.length > 0) {
             setRuntimeWarnings((prev) => {
-              const seen = new Set(prev.map((w) => w.code));
+              const seen = new Set(prev.map((w) => `${w.code}:${w.message}`));
               const merged = [...prev];
               for (const w of newWarnings) {
-                if (!seen.has(w.code)) {
-                  seen.add(w.code);
+                const key = `${w.code}:${w.message}`;
+                if (!seen.has(key)) {
+                  seen.add(key);
                   merged.push(w);
                 }
               }
@@ -219,6 +242,12 @@ export function ProvingGroundPanel({
   const { speedClass, speedDirection } = describeDescentSpeed(flightState.descentSpeedMs, craft);
   const isActive = runStatus === 'running' || runStatus === 'paused';
   const programChangedSinceLaunch = runStatus !== 'idle' && launchedRevision !== programRevision;
+  const showMemoryStrip = useMemo(
+    () =>
+      programUsesMemory(program) ||
+      AUTOPILOT_MEMORY_SLOTS.some((slot) => memoryState[slot] !== 0),
+    [program, memoryState],
+  );
 
   return (
     <section className="panel panel--grow proving-ground-panel" aria-label="Отладочный Полигон">
@@ -311,7 +340,7 @@ export function ProvingGroundPanel({
         {runtimeWarnings.length > 0 && (
           <div className="pg-warning-banner" role="alert">
             {runtimeWarnings.map((warning) => (
-              <div key={warning.code}>⚠ {warning.message}</div>
+              <div key={`${warning.code}:${warning.message}`}>⚠ {warning.message}</div>
             ))}
           </div>
         )}
@@ -440,6 +469,18 @@ export function ProvingGroundPanel({
               </div>
             </div>
           </div>
+
+          {showMemoryStrip && (
+            <div className="pg-memory-strip" aria-label="Бортовая межшаговая память">
+              <span className="pg-memory-label">Память</span>
+              {AUTOPILOT_MEMORY_SLOTS.map((slot) => (
+                <div key={slot} className="pg-memory-cell">
+                  <span className="pg-memory-slot">{slot}</span>
+                  <span className="pg-memory-val">{formatMemoryValue(memoryState[slot])}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="pg-charts-col">

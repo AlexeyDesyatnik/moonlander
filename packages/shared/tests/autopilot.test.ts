@@ -5,8 +5,10 @@ import {
   AutopilotProgramError,
   DEFAULT_FREE_FLIGHT_CADET_CRAFT,
   DEFAULT_FREE_FLIGHT_INITIAL_CONDITIONS,
+  createInitialAutopilotMemory,
   createInitialFlightState,
   evaluateAutopilotStep,
+  programUsesMemory,
   validateAutopilotProgram,
   type AutopilotConstantId,
   type AutopilotProgram,
@@ -428,5 +430,253 @@ describe('Seam 1: Autopilot tree evaluator and validator', () => {
     expect(() =>
       evaluateAutopilotStep(tooDeepProgram, state, DEFAULT_FREE_FLIGHT_CADET_CRAFT),
     ).toThrow(AutopilotProgramError);
+  });
+
+  it('evaluates Formula Blocks with sensors, constants, local step variables, and propagates runtime warnings safely', () => {
+    const state = createInitialFlightState(DEFAULT_FREE_FLIGHT_CADET_CRAFT, {
+      altitudeM: 200,
+      descentSpeedMs: 12,
+    });
+
+    // F_max = 6400, m = 1600, g = 1.62 -> a_brake = 4.0 - 1.62 = 2.38
+    // h_stop = 12^2 / (2 * 2.38) = 144 / 4.76 ~= 30.25210084
+    // throttle = min(100, max(0, h_stop + sqrt(16))) = 34.25210084
+    const formulaProgram: AutopilotProgram = {
+      version: 1,
+      statements: [
+        {
+          kind: 'set_local',
+          name: 'a_brake',
+          value: { kind: 'formula', expression: 'F_max / m - g' },
+        },
+        {
+          kind: 'set_local',
+          name: 'h_stop',
+          value: { kind: 'formula', expression: 'v^2 / (2 * a_brake)' },
+        },
+        {
+          kind: 'set_throttle',
+          value: { kind: 'formula', expression: 'min(100, max(0, h_stop + sqrt(16)))' },
+        },
+      ],
+    };
+
+    const result = evaluateAutopilotStep(formulaProgram, state, DEFAULT_FREE_FLIGHT_CADET_CRAFT);
+    expect(result.warnings).toEqual([]);
+    expect(result.locals['a_brake']).toBeCloseTo(2.38, 9);
+    expect(result.locals['h_stop']).toBeCloseTo(144 / 4.76, 9);
+    expect(result.throttlePercent).toBeCloseTo(144 / 4.76 + 4, 9);
+
+    // Unsafe formula operations (ln(-1) + 10 / 0) never crash and report Russian runtime warnings
+    const unsafeFormulaProgram: AutopilotProgram = {
+      version: 1,
+      statements: [
+        {
+          kind: 'set_throttle',
+          value: { kind: 'formula', expression: 'ln(-1) + sqrt(-4) + 10 / 0' },
+        },
+      ],
+    };
+    const unsafeResult = evaluateAutopilotStep(
+      unsafeFormulaProgram,
+      state,
+      DEFAULT_FREE_FLIGHT_CADET_CRAFT,
+    );
+    expect(unsafeResult.throttlePercent).toBe(0);
+    expect(unsafeResult.warnings.map((w) => w.code)).toEqual([
+      'domain_error',
+      'domain_error',
+      'division_by_zero',
+    ]);
+  });
+
+  it('persists 4 named inter-step memory slots across ticks while keeping local variables scoped to one step', () => {
+    const baseState = createInitialFlightState(DEFAULT_FREE_FLIGHT_CADET_CRAFT, {
+      altitudeM: 500,
+      descentSpeedMs: 10,
+    });
+
+    // Program tracks previous speed in mem1, tick counter in mem2, delta_v in local, and sums mem3/mem4
+    const memoryProgram: AutopilotProgram = {
+      version: 1,
+      statements: [
+        {
+          kind: 'set_local',
+          name: 'dv',
+          value: { kind: 'formula', expression: 'v - mem1' },
+        },
+        {
+          kind: 'set_memory',
+          slot: 'mem1',
+          value: { kind: 'sensor', sensor: 'descent_speed' },
+        },
+        {
+          kind: 'set_memory',
+          slot: 'mem2',
+          value: { kind: 'formula', expression: 'mem2 + 1' },
+        },
+        {
+          kind: 'set_memory',
+          slot: 'mem3',
+          value: { kind: 'local_var', name: 'dv' },
+        },
+        {
+          kind: 'set_memory',
+          slot: 'mem4',
+          value: { kind: 'formula', expression: 'mem4 + dv' },
+        },
+        {
+          kind: 'set_throttle',
+          value: { kind: 'formula', expression: 'mem2 * 10 + mem3' },
+        },
+      ],
+    };
+
+    // Initial memory is zeroed
+    const mem0 = createInitialAutopilotMemory();
+    expect(mem0).toEqual({ mem1: 0, mem2: 0, mem3: 0, mem4: 0 });
+
+    // Tick 1: v = 10 -> dv = 10 - 0 = 10, mem1=10, mem2=1, mem3=10, mem4=10, throttle = 20
+    const step1 = evaluateAutopilotStep(
+      memoryProgram,
+      baseState,
+      DEFAULT_FREE_FLIGHT_CADET_CRAFT,
+      undefined,
+      mem0,
+    );
+    expect(step1.nextMemory).toEqual({ mem1: 10, mem2: 1, mem3: 10, mem4: 10 });
+    expect(step1.throttlePercent).toBe(20);
+    // Input memory object is never mutated
+    expect(mem0).toEqual({ mem1: 0, mem2: 0, mem3: 0, mem4: 0 });
+
+    // Tick 2: v = 13 -> dv = 13 - 10 = 3, mem1=13, mem2=2, mem3=3, mem4=13, throttle = 23
+    const step2 = evaluateAutopilotStep(
+      memoryProgram,
+      { ...baseState, descentSpeedMs: 13 },
+      DEFAULT_FREE_FLIGHT_CADET_CRAFT,
+      undefined,
+      step1.nextMemory,
+    );
+    expect(step2.nextMemory).toEqual({ mem1: 13, mem2: 2, mem3: 3, mem4: 13 });
+    expect(step2.throttlePercent).toBe(23);
+
+    // Tick 3: local variable declared conditionally does NOT carry over from a previous step
+    const conditionalLocalProgram: AutopilotProgram = {
+      version: 1,
+      statements: [
+        {
+          kind: 'if',
+          branches: [
+            {
+              condition: {
+                kind: 'compare',
+                op: 'gt',
+                left: { kind: 'sensor', sensor: 'altitude' },
+                right: { kind: 'number', value: 400 },
+              },
+              body: [
+                {
+                  kind: 'set_local',
+                  name: 'boost',
+                  value: { kind: 'number', value: 40 },
+                },
+              ],
+            },
+          ],
+        },
+        {
+          kind: 'set_throttle',
+          value: { kind: 'local_var', name: 'boost' },
+        },
+      ],
+    };
+    const highTick = evaluateAutopilotStep(
+      conditionalLocalProgram,
+      baseState,
+      DEFAULT_FREE_FLIGHT_CADET_CRAFT,
+    );
+    expect(highTick.throttlePercent).toBe(40);
+    const lowTick = evaluateAutopilotStep(
+      conditionalLocalProgram,
+      { ...baseState, altitudeM: 100 },
+      DEFAULT_FREE_FLIGHT_CADET_CRAFT,
+      undefined,
+      highTick.nextMemory,
+    );
+    expect(lowTick.throttlePercent).toBe(0);
+  });
+
+  it('rejects invalid formulas, undeclared or reserved local variables, and unknown memory slots during validation', () => {
+    const badFormula = validateAutopilotProgram({
+      version: 1,
+      statements: [{ kind: 'set_throttle', value: { kind: 'formula', expression: 'sqrt(h' } }],
+    });
+    expect(badFormula.valid).toBe(false);
+    if (!badFormula.valid) {
+      expect(badFormula.errors.some((e) => e.code === 'invalid_formula')).toBe(true);
+    }
+
+    const useBeforeDeclare = validateAutopilotProgram({
+      version: 1,
+      statements: [
+        { kind: 'set_throttle', value: { kind: 'formula', expression: 'h_stop' } },
+        { kind: 'set_local', name: 'h_stop', value: { kind: 'number', value: 10 } },
+      ],
+    });
+    expect(useBeforeDeclare.valid).toBe(false);
+    if (!useBeforeDeclare.valid) {
+      expect(useBeforeDeclare.errors.some((e) => e.code === 'invalid_formula')).toBe(true);
+    }
+
+    const undeclaredLocalBlock = validateAutopilotProgram({
+      version: 1,
+      statements: [{ kind: 'set_throttle', value: { kind: 'local_var', name: 'missing_var' } }],
+    });
+    expect(undeclaredLocalBlock.valid).toBe(false);
+    if (!undeclaredLocalBlock.valid) {
+      expect(undeclaredLocalBlock.errors.some((e) => e.code === 'undeclared_variable')).toBe(true);
+    }
+
+    const reservedLocalName = validateAutopilotProgram({
+      version: 1,
+      statements: [{ kind: 'set_local', name: 'mem1', value: { kind: 'number', value: 5 } }],
+    });
+    expect(reservedLocalName.valid).toBe(false);
+    if (!reservedLocalName.valid) {
+      expect(reservedLocalName.errors.some((e) => e.code === 'invalid_variable_name')).toBe(true);
+    }
+
+    const badMemorySlot = validateAutopilotProgram({
+      version: 1,
+      statements: [{ kind: 'set_memory', slot: 'mem5', value: { kind: 'number', value: 1 } }],
+    });
+    expect(badMemorySlot.valid).toBe(false);
+    if (!badMemorySlot.valid) {
+      expect(badMemorySlot.errors.some((e) => e.code === 'unknown_memory_slot')).toBe(true);
+    }
+
+    // Trimmed local variable names work consistently between validation and runtime, and programUsesMemory detects memory usage
+    const paddedLocalProgram: AutopilotProgram = {
+      version: 1,
+      statements: [
+        { kind: 'set_local', name: ' a_brake ', value: { kind: 'number', value: 25 } },
+        { kind: 'set_throttle', value: { kind: 'formula', expression: 'a_brake * 2' } },
+      ],
+    };
+    const state = createInitialFlightState(
+      DEFAULT_FREE_FLIGHT_CADET_CRAFT,
+      DEFAULT_FREE_FLIGHT_INITIAL_CONDITIONS,
+    );
+    expect(
+      evaluateAutopilotStep(paddedLocalProgram, state, DEFAULT_FREE_FLIGHT_CADET_CRAFT)
+        .throttlePercent,
+    ).toBe(50);
+    expect(programUsesMemory(paddedLocalProgram)).toBe(false);
+    expect(
+      programUsesMemory({
+        version: 1,
+        statements: [{ kind: 'set_throttle', value: { kind: 'formula', expression: 'mem3 + 1' } }],
+      }),
+    ).toBe(true);
   });
 });

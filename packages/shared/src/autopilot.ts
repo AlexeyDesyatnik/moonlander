@@ -1,3 +1,17 @@
+import {
+  AUTOPILOT_MEMORY_SLOTS,
+  CONSTANT_FORMULA_ALIASES,
+  SENSOR_FORMULA_ALIASES,
+  createInitialAutopilotMemory,
+  evaluateFormulaAst,
+  isAutopilotMemorySlot,
+  validateFormula,
+  validateLocalVariableName,
+  type AutopilotMemorySlot,
+  type AutopilotMemoryState,
+  type FormulaAstNode,
+  type FormulaWarningCode,
+} from './formula.js';
 import type { CraftConfig, FlightState } from './types.js';
 
 export const AUTOPILOT_PROGRAM_VERSION = 1 as const;
@@ -22,7 +36,11 @@ export type AutopilotValidationErrorCode =
   | 'unknown_sensor'
   | 'unknown_constant'
   | 'unknown_operator'
-  | 'empty_branches';
+  | 'empty_branches'
+  | 'invalid_formula'
+  | 'invalid_variable_name'
+  | 'undeclared_variable'
+  | 'unknown_memory_slot';
 
 export interface AutopilotValidationError {
   readonly code: AutopilotValidationErrorCode;
@@ -96,6 +114,9 @@ export type NumericExpression =
   | { readonly kind: 'number'; readonly value: number }
   | { readonly kind: 'sensor'; readonly sensor: AutopilotSensorId }
   | { readonly kind: 'constant'; readonly constant: AutopilotConstantId }
+  | { readonly kind: 'local_var'; readonly name: string }
+  | { readonly kind: 'memory_get'; readonly slot: AutopilotMemorySlot }
+  | { readonly kind: 'formula'; readonly expression: string }
   | {
       readonly kind: 'binary_arith';
       readonly op: ArithmeticOperator;
@@ -135,6 +156,16 @@ export type AutopilotStatement =
   | {
       readonly kind: 'set_throttle';
       readonly value: NumericExpression;
+    }
+  | {
+      readonly kind: 'set_local';
+      readonly name: string;
+      readonly value: NumericExpression;
+    }
+  | {
+      readonly kind: 'set_memory';
+      readonly slot: AutopilotMemorySlot;
+      readonly value: NumericExpression;
     };
 
 export interface AutopilotProgram {
@@ -142,8 +173,10 @@ export interface AutopilotProgram {
   readonly statements: readonly AutopilotStatement[];
 }
 
+export type AutopilotRuntimeWarningCode = FormulaWarningCode;
+
 export interface AutopilotRuntimeWarning {
-  readonly code: 'division_by_zero' | 'non_finite_result';
+  readonly code: AutopilotRuntimeWarningCode;
   readonly message: string;
 }
 
@@ -151,6 +184,8 @@ export interface AutopilotStepResult {
   readonly throttlePercent: number;
   readonly rawThrottlePercent: number;
   readonly throttleAssigned: boolean;
+  readonly nextMemory: AutopilotMemoryState;
+  readonly locals: Readonly<Record<string, number>>;
   readonly warnings: readonly AutopilotRuntimeWarning[];
 }
 
@@ -201,7 +236,27 @@ function readConstant(constant: AutopilotConstantId, craft: CraftConfig): number
 interface EvaluationContext {
   readonly state: FlightState;
   readonly craft: CraftConfig;
+  readonly locals: Record<string, number>;
+  readonly memory: Record<AutopilotMemorySlot, number>;
+  readonly formulaCache: Map<string, FormulaAstNode>;
   readonly warnings: AutopilotRuntimeWarning[];
+}
+
+function buildFormulaVariables(ctx: EvaluationContext): Record<string, number> {
+  const vars = Object.create(null) as Record<string, number>;
+  for (const [alias, sensorId] of Object.entries(SENSOR_FORMULA_ALIASES)) {
+    vars[alias] = readSensor(sensorId as AutopilotSensorId, ctx.state, ctx.craft);
+  }
+  for (const [alias, constantId] of Object.entries(CONSTANT_FORMULA_ALIASES)) {
+    vars[alias] = readConstant(constantId as AutopilotConstantId, ctx.craft);
+  }
+  for (const slot of AUTOPILOT_MEMORY_SLOTS) {
+    vars[slot] = ctx.memory[slot];
+  }
+  for (const [name, value] of Object.entries(ctx.locals)) {
+    vars[name] = value;
+  }
+  return vars;
 }
 
 function evaluateNumericExpression(expr: NumericExpression, ctx: EvaluationContext): number {
@@ -212,6 +267,32 @@ function evaluateNumericExpression(expr: NumericExpression, ctx: EvaluationConte
       return readSensor(expr.sensor, ctx.state, ctx.craft);
     case 'constant':
       return readConstant(expr.constant, ctx.craft);
+    case 'local_var': {
+      const key = expr.name.trim();
+      const value = ctx.locals[key];
+      return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+    }
+    case 'memory_get':
+      return ctx.memory[expr.slot];
+    case 'formula': {
+      let ast = ctx.formulaCache.get(expr.expression);
+      if (!ast) {
+        const parsed = validateFormula(expr.expression, {
+          allowedLocals: Object.keys(ctx.locals),
+        });
+        if (!parsed.valid) {
+          return 0;
+        }
+        ast = parsed.ast;
+        ctx.formulaCache.set(expr.expression, ast);
+      }
+      const vars = buildFormulaVariables(ctx);
+      const evalResult = evaluateFormulaAst(ast, vars);
+      for (const warning of evalResult.warnings) {
+        ctx.warnings.push(warning);
+      }
+      return evalResult.value;
+    }
     case 'binary_arith': {
       const left = evaluateNumericExpression(expr.left, ctx);
       const right = evaluateNumericExpression(expr.right, ctx);
@@ -288,6 +369,17 @@ function clampThrottle(value: number): number {
   return Math.max(0, Math.min(100, value));
 }
 
+function sanitizeFiniteNumber(value: number, warnings: AutopilotRuntimeWarning[]): number {
+  if (!Number.isFinite(value)) {
+    warnings.push({
+      code: 'non_finite_result',
+      message: 'Переполнение или некорректный результат вычисления (подставлено значение 0).',
+    });
+    return 0;
+  }
+  return value;
+}
+
 interface ExecutionAccumulator extends EvaluationContext {
   rawThrottlePercent: number;
   throttlePercent: number;
@@ -303,6 +395,12 @@ function executeStatements(
       acc.rawThrottlePercent = evaluateNumericExpression(stmt.value, acc);
       acc.throttlePercent = clampThrottle(acc.rawThrottlePercent);
       acc.throttleAssigned = true;
+    } else if (stmt.kind === 'set_local') {
+      const val = sanitizeFiniteNumber(evaluateNumericExpression(stmt.value, acc), acc.warnings);
+      acc.locals[stmt.name.trim()] = val;
+    } else if (stmt.kind === 'set_memory') {
+      const val = sanitizeFiniteNumber(evaluateNumericExpression(stmt.value, acc), acc.warnings);
+      acc.memory[stmt.slot] = val;
     } else if (stmt.kind === 'if') {
       let matched = false;
       for (const branch of stmt.branches) {
@@ -336,6 +434,7 @@ interface ValidationContext {
   depthExceeded: boolean;
   nodesExceeded: boolean;
   readonly errors: AutopilotValidationError[];
+  readonly formulaCache: Map<string, FormulaAstNode>;
 }
 
 function recordNodeVisit(ctx: ValidationContext, depth: number): boolean {
@@ -366,7 +465,12 @@ function recordNodeVisit(ctx: ValidationContext, depth: number): boolean {
   return true;
 }
 
-function validateNumericExpression(node: unknown, depth: number, ctx: ValidationContext): void {
+function validateNumericExpression(
+  node: unknown,
+  depth: number,
+  declaredLocals: ReadonlySet<string>,
+  ctx: ValidationContext,
+): void {
   if (!recordNodeVisit(ctx, depth)) {
     return;
   }
@@ -403,6 +507,50 @@ function validateNumericExpression(node: unknown, depth: number, ctx: Validation
         });
       }
       return;
+    case 'local_var': {
+      const nameCheck = validateLocalVariableName(node.name);
+      if (!nameCheck.valid) {
+        ctx.errors.push({
+          code: 'invalid_variable_name',
+          message: nameCheck.message,
+        });
+        return;
+      }
+      if (!declaredLocals.has(nameCheck.name)) {
+        ctx.errors.push({
+          code: 'undeclared_variable',
+          message: `Локальная переменная «${nameCheck.name}» ещё не объявлена (разместите блок «Пусть ${nameCheck.name} = ...» выше).`,
+        });
+      }
+      return;
+    }
+    case 'memory_get':
+      if (!isAutopilotMemorySlot(node.slot)) {
+        ctx.errors.push({
+          code: 'unknown_memory_slot',
+          message: `Неизвестная ячейка бортовой памяти: «${String(node.slot)}» (доступны mem1, mem2, mem3, mem4).`,
+        });
+      }
+      return;
+    case 'formula': {
+      if (typeof node.expression !== 'string') {
+        ctx.errors.push({
+          code: 'invalid_formula',
+          message: 'Блок формулы должен содержать строковое выражение.',
+        });
+        return;
+      }
+      const parsed = validateFormula(node.expression, { allowedLocals: declaredLocals });
+      if (!parsed.valid) {
+        ctx.errors.push({
+          code: 'invalid_formula',
+          message: `Ошибка в Блоке формулы: ${parsed.error.message}`,
+        });
+        return;
+      }
+      ctx.formulaCache.set(node.expression, parsed.ast);
+      return;
+    }
     case 'binary_arith':
       if (typeof node.op !== 'string' || !ARITH_OP_SET.has(node.op)) {
         ctx.errors.push({
@@ -411,8 +559,8 @@ function validateNumericExpression(node: unknown, depth: number, ctx: Validation
         });
         return;
       }
-      validateNumericExpression(node.left, depth + 1, ctx);
-      validateNumericExpression(node.right, depth + 1, ctx);
+      validateNumericExpression(node.left, depth + 1, declaredLocals, ctx);
+      validateNumericExpression(node.right, depth + 1, declaredLocals, ctx);
       return;
     default:
       ctx.errors.push({
@@ -422,7 +570,12 @@ function validateNumericExpression(node: unknown, depth: number, ctx: Validation
   }
 }
 
-function validateBooleanExpression(node: unknown, depth: number, ctx: ValidationContext): void {
+function validateBooleanExpression(
+  node: unknown,
+  depth: number,
+  declaredLocals: ReadonlySet<string>,
+  ctx: ValidationContext,
+): void {
   if (!recordNodeVisit(ctx, depth)) {
     return;
   }
@@ -443,8 +596,8 @@ function validateBooleanExpression(node: unknown, depth: number, ctx: Validation
         });
         return;
       }
-      validateNumericExpression(node.left, depth + 1, ctx);
-      validateNumericExpression(node.right, depth + 1, ctx);
+      validateNumericExpression(node.left, depth + 1, declaredLocals, ctx);
+      validateNumericExpression(node.right, depth + 1, declaredLocals, ctx);
       return;
     case 'logical':
       if (typeof node.op !== 'string' || !LOGICAL_OP_SET.has(node.op)) {
@@ -454,11 +607,11 @@ function validateBooleanExpression(node: unknown, depth: number, ctx: Validation
         });
         return;
       }
-      validateBooleanExpression(node.left, depth + 1, ctx);
-      validateBooleanExpression(node.right, depth + 1, ctx);
+      validateBooleanExpression(node.left, depth + 1, declaredLocals, ctx);
+      validateBooleanExpression(node.right, depth + 1, declaredLocals, ctx);
       return;
     case 'not':
-      validateBooleanExpression(node.operand, depth + 1, ctx);
+      validateBooleanExpression(node.operand, depth + 1, declaredLocals, ctx);
       return;
     default:
       ctx.errors.push({
@@ -468,7 +621,12 @@ function validateBooleanExpression(node: unknown, depth: number, ctx: Validation
   }
 }
 
-function validateStatementList(list: unknown, depth: number, ctx: ValidationContext): void {
+function validateStatementList(
+  list: unknown,
+  depth: number,
+  declaredLocals: Set<string>,
+  ctx: ValidationContext,
+): void {
   if (!Array.isArray(list)) {
     ctx.errors.push({
       code: 'invalid_structure',
@@ -477,14 +635,19 @@ function validateStatementList(list: unknown, depth: number, ctx: ValidationCont
     return;
   }
   for (const stmt of list) {
-    validateStatement(stmt, depth, ctx);
+    validateStatement(stmt, depth, declaredLocals, ctx);
     if (ctx.nodesExceeded) {
       return;
     }
   }
 }
 
-function validateStatement(node: unknown, depth: number, ctx: ValidationContext): void {
+function validateStatement(
+  node: unknown,
+  depth: number,
+  declaredLocals: Set<string>,
+  ctx: ValidationContext,
+): void {
   if (!recordNodeVisit(ctx, depth)) {
     return;
   }
@@ -498,7 +661,29 @@ function validateStatement(node: unknown, depth: number, ctx: ValidationContext)
 
   switch (node.kind) {
     case 'set_throttle':
-      validateNumericExpression(node.value, depth + 1, ctx);
+      validateNumericExpression(node.value, depth + 1, declaredLocals, ctx);
+      return;
+    case 'set_local': {
+      const nameCheck = validateLocalVariableName(node.name);
+      validateNumericExpression(node.value, depth + 1, declaredLocals, ctx);
+      if (!nameCheck.valid) {
+        ctx.errors.push({
+          code: 'invalid_variable_name',
+          message: nameCheck.message,
+        });
+        return;
+      }
+      declaredLocals.add(nameCheck.name);
+      return;
+    }
+    case 'set_memory':
+      if (!isAutopilotMemorySlot(node.slot)) {
+        ctx.errors.push({
+          code: 'unknown_memory_slot',
+          message: `Неизвестная ячейка бортовой памяти: «${String(node.slot)}» (доступны mem1, mem2, mem3, mem4).`,
+        });
+      }
+      validateNumericExpression(node.value, depth + 1, declaredLocals, ctx);
       return;
     case 'if': {
       if (!Array.isArray(node.branches) || node.branches.length === 0) {
@@ -508,6 +693,7 @@ function validateStatement(node: unknown, depth: number, ctx: ValidationContext)
         });
         return;
       }
+      const postIfLocals = new Set(declaredLocals);
       for (const branch of node.branches) {
         if (!isRecord(branch)) {
           ctx.errors.push({
@@ -516,11 +702,22 @@ function validateStatement(node: unknown, depth: number, ctx: ValidationContext)
           });
           continue;
         }
-        validateBooleanExpression(branch.condition, depth + 1, ctx);
-        validateStatementList(branch.body, depth + 1, ctx);
+        validateBooleanExpression(branch.condition, depth + 1, declaredLocals, ctx);
+        const branchLocals = new Set(declaredLocals);
+        validateStatementList(branch.body, depth + 1, branchLocals, ctx);
+        for (const name of branchLocals) {
+          postIfLocals.add(name);
+        }
       }
       if (node.elseBody !== undefined) {
-        validateStatementList(node.elseBody, depth + 1, ctx);
+        const elseLocals = new Set(declaredLocals);
+        validateStatementList(node.elseBody, depth + 1, elseLocals, ctx);
+        for (const name of elseLocals) {
+          postIfLocals.add(name);
+        }
+      }
+      for (const name of postIfLocals) {
+        declaredLocals.add(name);
       }
       return;
     }
@@ -532,10 +729,10 @@ function validateStatement(node: unknown, depth: number, ctx: ValidationContext)
   }
 }
 
-export function validateAutopilotProgram(
+function runValidation(
   program: unknown,
-  limits: AutopilotLimits = DEFAULT_AUTOPILOT_LIMITS,
-): AutopilotValidationResult {
+  limits: AutopilotLimits,
+): { readonly result: AutopilotValidationResult; readonly formulaCache: Map<string, FormulaAstNode> } {
   const ctx: ValidationContext = {
     limits,
     nodeCount: 0,
@@ -543,6 +740,7 @@ export function validateAutopilotProgram(
     depthExceeded: false,
     nodesExceeded: false,
     errors: [],
+    formulaCache: new Map(),
   };
 
   if (!isRecord(program) || program.version !== AUTOPILOT_PROGRAM_VERSION) {
@@ -551,13 +749,16 @@ export function validateAutopilotProgram(
       message: 'Некорректный формат программы автопилота (ожидается версия 1).',
     });
     return {
-      valid: false,
-      errors: ctx.errors,
-      stats: { nodeCount: 0, maxDepth: 0 },
+      result: {
+        valid: false,
+        errors: ctx.errors,
+        stats: { nodeCount: 0, maxDepth: 0 },
+      },
+      formulaCache: ctx.formulaCache,
     };
   }
 
-  validateStatementList(program.statements, 1, ctx);
+  validateStatementList(program.statements, 1, new Set(), ctx);
 
   const stats: AutopilotTreeStats = {
     nodeCount: ctx.nodeCount,
@@ -566,17 +767,30 @@ export function validateAutopilotProgram(
 
   if (ctx.errors.length > 0) {
     return {
-      valid: false,
-      errors: ctx.errors,
-      stats,
+      result: {
+        valid: false,
+        errors: ctx.errors,
+        stats,
+      },
+      formulaCache: ctx.formulaCache,
     };
   }
 
   return {
-    valid: true,
-    program: program as unknown as AutopilotProgram,
-    stats,
+    result: {
+      valid: true,
+      program: program as unknown as AutopilotProgram,
+      stats,
+    },
+    formulaCache: ctx.formulaCache,
   };
+}
+
+export function validateAutopilotProgram(
+  program: unknown,
+  limits: AutopilotLimits = DEFAULT_AUTOPILOT_LIMITS,
+): AutopilotValidationResult {
+  return runValidation(program, limits).result;
 }
 
 export function evaluateAutopilotStep(
@@ -584,15 +798,26 @@ export function evaluateAutopilotStep(
   state: FlightState,
   craft: CraftConfig,
   limits: AutopilotLimits = DEFAULT_AUTOPILOT_LIMITS,
+  memory: AutopilotMemoryState = createInitialAutopilotMemory(),
 ): AutopilotStepResult {
-  const validation = validateAutopilotProgram(program, limits);
+  const { result: validation, formulaCache } = runValidation(program, limits);
   if (!validation.valid) {
     throw new AutopilotProgramError(validation.errors);
   }
 
+  const mutableMemory: Record<AutopilotMemorySlot, number> = {
+    mem1: Number.isFinite(memory.mem1) ? memory.mem1 : 0,
+    mem2: Number.isFinite(memory.mem2) ? memory.mem2 : 0,
+    mem3: Number.isFinite(memory.mem3) ? memory.mem3 : 0,
+    mem4: Number.isFinite(memory.mem4) ? memory.mem4 : 0,
+  };
+
   const acc: ExecutionAccumulator = {
     state,
     craft,
+    locals: Object.create(null) as Record<string, number>,
+    memory: mutableMemory,
+    formulaCache,
     rawThrottlePercent: 0,
     throttlePercent: 0,
     throttleAssigned: false,
@@ -605,6 +830,119 @@ export function evaluateAutopilotStep(
     throttlePercent: acc.throttlePercent,
     rawThrottlePercent: acc.rawThrottlePercent,
     throttleAssigned: acc.throttleAssigned,
+    nextMemory: {
+      mem1: mutableMemory.mem1,
+      mem2: mutableMemory.mem2,
+      mem3: mutableMemory.mem3,
+      mem4: mutableMemory.mem4,
+    },
+    locals: { ...acc.locals },
     warnings: acc.warnings,
   };
+}
+
+function formulaAstUsesMemory(node: FormulaAstNode): boolean {
+  switch (node.kind) {
+    case 'number':
+      return false;
+    case 'identifier':
+      return isAutopilotMemorySlot(node.name);
+    case 'unary':
+      return formulaAstUsesMemory(node.operand);
+    case 'binary':
+      return formulaAstUsesMemory(node.left) || formulaAstUsesMemory(node.right);
+    case 'call':
+      return node.args.some(formulaAstUsesMemory);
+  }
+}
+
+function numericExprUsesMemory(expr: NumericExpression, declaredLocals: ReadonlySet<string>): boolean {
+  switch (expr.kind) {
+    case 'memory_get':
+      return true;
+    case 'formula': {
+      const parsed = validateFormula(expr.expression, { allowedLocals: declaredLocals });
+      if (parsed.valid) {
+        return formulaAstUsesMemory(parsed.ast);
+      }
+      return /\bmem[1-4]\b/.test(expr.expression);
+    }
+    case 'binary_arith':
+      return (
+        numericExprUsesMemory(expr.left, declaredLocals) ||
+        numericExprUsesMemory(expr.right, declaredLocals)
+      );
+    default:
+      return false;
+  }
+}
+
+function booleanExprUsesMemory(expr: BooleanExpression, declaredLocals: ReadonlySet<string>): boolean {
+  switch (expr.kind) {
+    case 'compare':
+      return (
+        numericExprUsesMemory(expr.left, declaredLocals) ||
+        numericExprUsesMemory(expr.right, declaredLocals)
+      );
+    case 'logical':
+      return (
+        booleanExprUsesMemory(expr.left, declaredLocals) ||
+        booleanExprUsesMemory(expr.right, declaredLocals)
+      );
+    case 'not':
+      return booleanExprUsesMemory(expr.operand, declaredLocals);
+  }
+}
+
+function collectAllLocalNames(statements: readonly AutopilotStatement[], out: Set<string>): void {
+  for (const stmt of statements) {
+    if (stmt.kind === 'set_local') {
+      const check = validateLocalVariableName(stmt.name);
+      if (check.valid) {
+        out.add(check.name);
+      }
+    } else if (stmt.kind === 'if') {
+      for (const branch of stmt.branches) {
+        collectAllLocalNames(branch.body, out);
+      }
+      if (stmt.elseBody) {
+        collectAllLocalNames(stmt.elseBody, out);
+      }
+    }
+  }
+}
+
+function statementsUseMemory(
+  statements: readonly AutopilotStatement[],
+  declaredLocals: ReadonlySet<string>,
+): boolean {
+  for (const stmt of statements) {
+    if (stmt.kind === 'set_memory') {
+      return true;
+    }
+    if (stmt.kind === 'set_throttle' || stmt.kind === 'set_local') {
+      if (numericExprUsesMemory(stmt.value, declaredLocals)) {
+        return true;
+      }
+    } else if (stmt.kind === 'if') {
+      for (const branch of stmt.branches) {
+        if (
+          booleanExprUsesMemory(branch.condition, declaredLocals) ||
+          statementsUseMemory(branch.body, declaredLocals)
+        ) {
+          return true;
+        }
+      }
+      if (stmt.elseBody && statementsUseMemory(stmt.elseBody, declaredLocals)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function programUsesMemory(program: AutopilotProgram): boolean {
+  const locals = new Set<string>();
+  collectAllLocalNames(program.statements, locals);
+  return statementsUseMemory(program.statements, locals);
 }

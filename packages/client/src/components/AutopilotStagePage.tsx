@@ -25,6 +25,7 @@ import { CraftPassportCard } from './CraftPassportCard.js';
 import { LeagueTopbarSwitch } from './LeagueSwitcher.js';
 import { MissionStageBar } from './MissionStageBar.js';
 import { ProvingGroundPanel } from './ProvingGroundPanel.js';
+import { PythonPreviewPanel } from './PythonPreviewPanel.js';
 
 interface AutopilotStagePageProps {
   readonly craft: CraftConfig;
@@ -75,6 +76,7 @@ export function AutopilotStagePage({
     initialDraft.isPersisted ? formatSavedTime(initialDraft.updatedAtIso) : '',
   );
   const [showPassport, setShowPassport] = useState<boolean>(false);
+  const [showPythonPreview, setShowPythonPreview] = useState<boolean>(false);
 
   const handleWorkspaceChange = useCallback(
     (
@@ -175,6 +177,15 @@ export function AutopilotStagePage({
             <div className="constructor-actions">
               <button
                 type="button"
+                className={`btn btn--small ${showPythonPreview ? 'btn--cyan' : 'btn--secondary'}`}
+                onClick={() => setShowPythonPreview((prev) => !prev)}
+                aria-expanded={showPythonPreview}
+                title="Показать или скрыть предпросмотр эквивалентного кода на Python (только чтение)"
+              >
+                {showPythonPreview ? 'Скрыть Python' : 'Как это выглядит на Python'}
+              </button>
+              <button
+                type="button"
                 className="btn btn--secondary btn--small"
                 onClick={handleResetToStarter}
                 title="Загрузить стартовый шаблон Автопилота для текущей Лиги"
@@ -192,6 +203,17 @@ export function AutopilotStagePage({
             </div>
           </div>
 
+          <div className="formula-cheatsheet" aria-label="Справка по Блоку формулы">
+            <span className="formula-cheatsheet-tag">ƒ Формулы:</span>
+            <span>
+              <code>+ − * / ^</code>, <code>sqrt</code>, <code>ln</code>, <code>exp</code>,{' '}
+              <code>abs</code>, <code>min</code>, <code>max</code> · Датчики:{' '}
+              <code>h, v, m, m_fuel, F, u, t</code> · Паспорт:{' '}
+              <code>F_max, m_0, m_dry, m_fuel_0, g, v_max, m_res, k, u_min, dF_dt</code> ·
+              Память: <code>mem1–mem4</code>
+            </span>
+          </div>
+
           {extraction.errors.length > 0 && (
             <div className="constructor-errors" role="alert">
               {extraction.errors.map((err, idx) => (
@@ -200,12 +222,24 @@ export function AutopilotStagePage({
             </div>
           )}
 
-          <div className="constructor-canvas-wrap">
-            <AutopilotBlockEditor
-              key={`${craft.league}-${editorVersion}`}
-              initialBlocklyState={editorState}
-              onWorkspaceChange={handleWorkspaceChange}
-            />
+          <div
+            className={`constructor-body ${showPythonPreview ? 'constructor-body--with-python' : ''}`}
+          >
+            <div className="constructor-canvas-wrap">
+              <AutopilotBlockEditor
+                key={`${craft.league}-${editorVersion}`}
+                initialBlocklyState={editorState}
+                onWorkspaceChange={handleWorkspaceChange}
+              />
+            </div>
+
+            {showPythonPreview && (
+              <PythonPreviewPanel
+                program={extraction.program}
+                programValid={extraction.valid}
+                onCollapse={() => setShowPythonPreview(false)}
+              />
+            )}
           </div>
         </section>
 
