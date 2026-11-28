@@ -6,11 +6,12 @@ import {
   LESSON_SESSION_TITLE_MAX_LENGTH,
   TEAM_NAME_MAX_LENGTH,
   TEAM_PIN_LENGTH,
-  compareLeagueRecords,
+  computeElapsedTimeS,
   createInitialMissionProgression,
   evaluateTestSeries,
   generateCraftConfig,
   generateTestSeries,
+  resolveUpdatedBestResult,
   validateAutopilotProgram,
   type AutopilotProgram,
   type CraftConfig,
@@ -525,10 +526,7 @@ export class LessonStore {
 
     const submittedAtMs = this.now();
     const submittedAtIso = new Date(submittedAtMs).toISOString();
-    const createdAtMs = Date.parse(team.created_at);
-    const elapsedTimeS = Number.isFinite(createdAtMs)
-      ? Math.max(0, Math.round(((submittedAtMs - createdAtMs) / 1000) * 1000) / 1000)
-      : 0;
+    const elapsedTimeS = computeElapsedTimeS(Date.parse(team.created_at), submittedAtMs);
 
     return this.transaction(() => {
       const currentRow = this.db
@@ -545,49 +543,37 @@ export class LessonStore {
 
       const submissionsCount = currentRow.submissions_count + 1;
       const existingBest = rowToBestResult(currentRow);
-      let isNewBest = false;
-      let bestResult = existingBest;
+      const { isNewBest, bestResult } = resolveUpdatedBestResult(
+        result,
+        elapsedTimeS,
+        submittedAtIso,
+        existingBest,
+      );
 
-      if (result.passed) {
-        const candidate: TeamLeagueBestResult = {
-          victoryRank: result.victoryRank,
-          efficiencyPercent: result.efficiencyPercent,
-          averageRemainingFuelKg: result.averageRemainingFuelKg,
-          totalFuelBurnedKg: result.totalFuelBurnedKg,
-          elapsedTimeS,
-          submittedAtIso,
-        };
-        if (!existingBest || compareLeagueRecords(candidate, existingBest) < 0) {
-          isNewBest = true;
-          bestResult = candidate;
-          this.db
-            .prepare(
-              `UPDATE team_leagues
-               SET submissions_count = ?,
-                   best_victory_rank = ?,
-                   best_efficiency_percent = ?,
-                   best_avg_remaining_fuel_kg = ?,
-                   best_total_fuel_burned_kg = ?,
-                   best_elapsed_time_s = ?,
-                   best_submitted_at = ?
-               WHERE team_id = ? AND league = ?`,
-            )
-            .run(
-              submissionsCount,
-              candidate.victoryRank,
-              candidate.efficiencyPercent,
-              candidate.averageRemainingFuelKg,
-              candidate.totalFuelBurnedKg,
-              candidate.elapsedTimeS,
-              candidate.submittedAtIso,
-              teamId,
-              league,
-            );
-        } else {
-          this.db
-            .prepare('UPDATE team_leagues SET submissions_count = ? WHERE team_id = ? AND league = ?')
-            .run(submissionsCount, teamId, league);
-        }
+      if (isNewBest && bestResult) {
+        this.db
+          .prepare(
+            `UPDATE team_leagues
+             SET submissions_count = ?,
+                 best_victory_rank = ?,
+                 best_efficiency_percent = ?,
+                 best_avg_remaining_fuel_kg = ?,
+                 best_total_fuel_burned_kg = ?,
+                 best_elapsed_time_s = ?,
+                 best_submitted_at = ?
+             WHERE team_id = ? AND league = ?`,
+          )
+          .run(
+            submissionsCount,
+            bestResult.victoryRank,
+            bestResult.efficiencyPercent,
+            bestResult.averageRemainingFuelKg,
+            bestResult.totalFuelBurnedKg,
+            bestResult.elapsedTimeS,
+            bestResult.submittedAtIso,
+            teamId,
+            league,
+          );
       } else {
         this.db
           .prepare('UPDATE team_leagues SET submissions_count = ? WHERE team_id = ? AND league = ?')

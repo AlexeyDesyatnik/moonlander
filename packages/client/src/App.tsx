@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  compareLeagueRecords,
+  computeElapsedTimeS,
   createInitialMissionProgression,
   evaluateTestSeries,
   generateCraftConfig,
   generateTestSeries,
   getNominalInitialConditions,
   recordCompletedAttempt,
+  resolveUpdatedBestResult,
   selectMissionStage,
   skipTrainerToEarthControl,
   type AutopilotProgram,
@@ -222,23 +223,15 @@ function MissionApp() {
       setFreeFlightSubmissions((prev) => ({ ...prev, [league]: submissionsCount }));
 
       const existingBest = freeFlightBestResults[league] ?? null;
-      let isNewBest = false;
-      let bestResult = existingBest;
-      if (result.passed) {
-        const nowMs = Date.now();
-        const candidate: TeamLeagueBestResult = {
-          victoryRank: result.victoryRank,
-          efficiencyPercent: result.efficiencyPercent,
-          averageRemainingFuelKg: result.averageRemainingFuelKg,
-          totalFuelBurnedKg: result.totalFuelBurnedKg,
-          elapsedTimeS: Math.max(0, Math.round(((nowMs - freeFlightStartMsRef.current) / 1000) * 1000) / 1000),
-          submittedAtIso: new Date(nowMs).toISOString(),
-        };
-        if (!existingBest || compareLeagueRecords(candidate, existingBest) < 0) {
-          isNewBest = true;
-          bestResult = candidate;
-          setFreeFlightBestResults((prev) => ({ ...prev, [league]: candidate }));
-        }
+      const nowMs = Date.now();
+      const { isNewBest, bestResult } = resolveUpdatedBestResult(
+        result,
+        computeElapsedTimeS(freeFlightStartMsRef.current, nowMs),
+        new Date(nowMs).toISOString(),
+        existingBest,
+      );
+      if (isNewBest && bestResult) {
+        setFreeFlightBestResults((prev) => ({ ...prev, [league]: bestResult }));
       }
 
       return {

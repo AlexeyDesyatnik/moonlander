@@ -64,23 +64,23 @@ CREATE TABLE IF NOT EXISTS auth_tokens (
 );
 `;
 
-const TEAM_LEAGUE_MIGRATIONS: ReadonlyArray<readonly [string, string]> = [
-  ['seed', "TEXT NOT NULL DEFAULT ''"],
-  ['submissions_count', 'INTEGER NOT NULL DEFAULT 0'],
-  ['best_victory_rank', 'TEXT'],
-  ['best_efficiency_percent', 'REAL'],
-  ['best_avg_remaining_fuel_kg', 'REAL'],
-  ['best_total_fuel_burned_kg', 'REAL'],
-  ['best_elapsed_time_s', 'REAL'],
-  ['best_submitted_at', 'TEXT'],
+const TEAM_LEAGUE_MIGRATIONS: ReadonlyArray<{ readonly column: string; readonly ddl: string }> = [
+  { column: 'seed', ddl: "TEXT NOT NULL DEFAULT ''" },
+  { column: 'submissions_count', ddl: 'INTEGER NOT NULL DEFAULT 0' },
+  { column: 'best_victory_rank', ddl: 'TEXT' },
+  { column: 'best_efficiency_percent', ddl: 'REAL' },
+  { column: 'best_avg_remaining_fuel_kg', ddl: 'REAL' },
+  { column: 'best_total_fuel_burned_kg', ddl: 'REAL' },
+  { column: 'best_elapsed_time_s', ddl: 'REAL' },
+  { column: 'best_submitted_at', ddl: 'TEXT' },
 ];
 
 function migrateTeamLeaguesColumns(db: Database): void {
   const columns = db.prepare('PRAGMA table_info(team_leagues)').all() as Array<{ name: string }>;
   const existing = new Set(columns.map((c) => c.name));
-  for (const [name, ddl] of TEAM_LEAGUE_MIGRATIONS) {
-    if (!existing.has(name)) {
-      db.exec(`ALTER TABLE team_leagues ADD COLUMN ${name} ${ddl}`);
+  for (const { column, ddl } of TEAM_LEAGUE_MIGRATIONS) {
+    if (!existing.has(column)) {
+      db.exec(`ALTER TABLE team_leagues ADD COLUMN ${column} ${ddl}`);
     }
   }
   db.exec("UPDATE team_leagues SET seed = 'legacy-' || team_id WHERE seed = ''");

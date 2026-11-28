@@ -25,21 +25,40 @@ export const VICTORY_RANK_LABELS: Readonly<Record<VictoryRank, string>> = {
   one_way: 'Посадка в один конец',
 };
 
-const ALTITUDE_STRATA: ReadonlyArray<readonly [number, number]> = [
-  [450, 485],
-  [495, 530],
-  [540, 575],
-  [585, 625],
-  [635, 675],
+interface NumericBand {
+  readonly min: number;
+  readonly max: number;
+}
+
+const ALTITUDE_STRATA: readonly NumericBand[] = [
+  { min: 450, max: 485 },
+  { min: 495, max: 530 },
+  { min: 540, max: 575 },
+  { min: 585, max: 625 },
+  { min: 635, max: 675 },
 ];
 
-const SPEED_BANDS: ReadonlyArray<readonly [number, number]> = [
-  [3, 5],
-  [6, 8],
-  [9, 11],
-  [12, 14],
-  [15, 17],
+const SPEED_BANDS: readonly NumericBand[] = [
+  { min: 3, max: 5 },
+  { min: 6, max: 8 },
+  { min: 9, max: 11 },
+  { min: 12, max: 14 },
+  { min: 15, max: 17 },
 ];
+
+const HIGHEST_ALTITUDE_STRATUM_INDEX = 4;
+const SECOND_HIGHEST_ALTITUDE_STRATUM_INDEX = 3;
+const LOWEST_ALTITUDE_STRATUM_INDEX = 0;
+
+function isEnergyAndDurationBalancedPairing(speedBandByAltitude: readonly number[]): boolean {
+  // Highest altitude (635–675 m) pairs only with low initial speeds (<= 8 m/s) to stay within Return Reserve fuel budget.
+  const highestAltWithCalmSpeed = speedBandByAltitude[HIGHEST_ALTITUDE_STRATUM_INDEX]! <= 1;
+  // Upper-mid altitude (585–625 m) avoids the fastest speed band (15–17 m/s) for the same specific-energy cap.
+  const upperMidAltWithoutMaxSpeed = speedBandByAltitude[SECOND_HIGHEST_ALTITUDE_STRATUM_INDEX]! <= 3;
+  // Lowest altitude (450–485 m) avoids the fastest speed band (15–17 m/s) so descent stays >= 25 s.
+  const lowestAltNotTooShort = speedBandByAltitude[LOWEST_ALTITUDE_STRATUM_INDEX]! <= 3;
+  return highestAltWithCalmSpeed && upperMidAltWithoutMaxSpeed && lowestAltNotTooShort;
+}
 
 function buildValidSpeedBandPermutations(): readonly (readonly number[])[] {
   const result: number[][] = [];
@@ -48,7 +67,7 @@ function buildValidSpeedBandPermutations(): readonly (readonly number[])[] {
 
   function backtrack(idx: number): void {
     if (idx === 5) {
-      if (current[4]! <= 1 && current[3]! <= 3 && current[0]! <= 3) {
+      if (isEnergyAndDurationBalancedPairing(current)) {
         result.push([...current]);
       }
       return;
@@ -81,11 +100,11 @@ export function generateTestSeries(seed: string, league: League): readonly Initi
 
   const scenarios: InitialConditions[] = [];
   for (let i = 0; i < TEST_SERIES_SCENARIO_COUNT; i += 1) {
-    const [minAlt, maxAlt] = ALTITUDE_STRATA[i]!;
-    const [minSpeed, maxSpeed] = SPEED_BANDS[perm[i]!]!;
+    const altBand = ALTITUDE_STRATA[i]!;
+    const speedBand = SPEED_BANDS[perm[i]!]!;
     scenarios.push({
-      altitudeM: pickStepped(rng, minAlt, maxAlt, 5),
-      descentSpeedMs: pickStepped(rng, minSpeed, maxSpeed, 1),
+      altitudeM: pickStepped(rng, altBand.min, altBand.max, 5),
+      descentSpeedMs: pickStepped(rng, speedBand.min, speedBand.max, 1),
     });
   }
 
@@ -284,8 +303,8 @@ export function computeReferenceFuelKg(craft: CraftConfig, initial: InitialCondi
     return 0;
   }
 
-  const effectiveThrottle = Math.min(100, Math.max(craft.minThrottlePercent, 100));
-  const maxThrustN = (effectiveThrottle / 100) * craft.maxThrustN;
+  // Continuous bang-bang braking switches between 0% (off, allowed even with minThrottlePercent > 0) and 100% thrust.
+  const maxThrustN = craft.maxThrustN;
   const g = craft.gravityMs2;
   const k = craft.specificFuelConsumptionKgPerNs;
 
@@ -421,6 +440,15 @@ export interface LeagueRecordMetrics {
   readonly elapsedTimeS: number;
 }
 
+export interface LeagueBestResult {
+  readonly victoryRank: VictoryRank;
+  readonly efficiencyPercent: number;
+  readonly averageRemainingFuelKg: number;
+  readonly totalFuelBurnedKg: number;
+  readonly elapsedTimeS: number;
+  readonly submittedAtIso: string;
+}
+
 /**
  * Compares two League records: `return_to_earth` beats `one_way`, then higher efficiency,
  * then smaller elapsed time from Team entry. Returns < 0 when `a` is better than `b`.
@@ -436,6 +464,37 @@ export function compareLeagueRecords(a: LeagueRecordMetrics, b: LeagueRecordMetr
     return effDiff;
   }
   return a.elapsedTimeS - b.elapsedTimeS;
+}
+
+export function computeElapsedTimeS(startedAtMs: number, finishedAtMs: number): number {
+  if (!Number.isFinite(startedAtMs) || !Number.isFinite(finishedAtMs)) {
+    return 0;
+  }
+  return Math.max(0, Math.round(((finishedAtMs - startedAtMs) / 1000) * 1000) / 1000);
+}
+
+/** Evaluates whether a passed Test Series replaces the existing personal best for a League. */
+export function resolveUpdatedBestResult(
+  result: TestSeriesResult,
+  elapsedTimeS: number,
+  submittedAtIso: string,
+  existingBest: LeagueBestResult | null,
+): { readonly isNewBest: boolean; readonly bestResult: LeagueBestResult | null } {
+  if (!result.passed) {
+    return { isNewBest: false, bestResult: existingBest };
+  }
+  const candidate: LeagueBestResult = {
+    victoryRank: result.victoryRank,
+    efficiencyPercent: result.efficiencyPercent,
+    averageRemainingFuelKg: result.averageRemainingFuelKg,
+    totalFuelBurnedKg: result.totalFuelBurnedKg,
+    elapsedTimeS,
+    submittedAtIso,
+  };
+  if (!existingBest || compareLeagueRecords(candidate, existingBest) < 0) {
+    return { isNewBest: true, bestResult: candidate };
+  }
+  return { isNewBest: false, bestResult: existingBest };
 }
 
 /**
