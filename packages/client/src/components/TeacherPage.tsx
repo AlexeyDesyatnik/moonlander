@@ -62,7 +62,7 @@ export function TeacherPage() {
   const [token, setToken] = useState<string | null>(() => readStoredToken());
   const [password, setPassword] = useState('');
   const [title, setTitle] = useState('');
-  const [sessions, setSessions] = useState<readonly LessonSessionSummary[]>([]);
+  const [sessions, setSessions] = useState<readonly LessonSessionSummary[] | null>(null);
   const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
   const [sessionDetail, setSessionDetail] = useState<TeacherSessionDetail | null>(null);
   const [sessionLeaderboard, setSessionLeaderboard] =
@@ -92,7 +92,7 @@ export function TeacherPage() {
     detailGuard.cancel();
     writeStoredToken(null);
     setToken(null);
-    setSessions([]);
+    setSessions(null);
     selectSessionId(null);
     setSessionDetail(null);
     setSessionLeaderboard(null);
@@ -405,7 +405,11 @@ export function TeacherPage() {
               </button>
             </form>
 
-            {sessions.length === 0 ? (
+            {sessions === null ? (
+              !error && (
+                <div className="fetch-status" role="status">Загружаются сессии уроков…</div>
+              )
+            ) : sessions.length === 0 ? (
               <p>Сессий пока нет. Создайте первую — код для входа команд появится в списке.</p>
             ) : (
               <div className="ts-table-wrap">
@@ -530,6 +534,10 @@ export function TeacherPage() {
                   </tbody>
                 </table>
               </div>
+            )}
+
+            {selectedSessionId !== null && sessionDetail?.session.id !== selectedSessionId && !error && (
+              <div className="fetch-status" role="status">Загружается мониторинг команд…</div>
             )}
 
             {sessionDetail && sessionDetail.session.id === selectedSessionId && (

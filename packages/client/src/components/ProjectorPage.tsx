@@ -14,6 +14,16 @@ interface ProjectorPageProps {
 }
 
 const POLL_INTERVAL_MS = 3000;
+const PROJECTOR_THEME_KEY = 'moonlander:projector-theme';
+type ProjectorTheme = 'dark' | 'daylight';
+
+function readInitialTheme(): ProjectorTheme {
+  try {
+    return window.localStorage.getItem(PROJECTOR_THEME_KEY) === 'daylight' ? 'daylight' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
 
 function readInitialLeague(): League {
   const raw = new URLSearchParams(window.location.search).get('league');
@@ -25,6 +35,7 @@ function readInitialLeague(): League {
 
 export function ProjectorPage({ sessionCode }: ProjectorPageProps) {
   const normalizedCode = sessionCode.trim().toUpperCase();
+  const [theme, setTheme] = useState(readInitialTheme);
   const [selectedLeague, setSelectedLeague] = useState<League>(() => readInitialLeague());
   const [data, setData] = useState<SessionLeaderboardResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,11 +81,23 @@ export function ProjectorPage({ sessionCode }: ProjectorPageProps) {
     }
   }, []);
 
+  function selectTheme(nextTheme: ProjectorTheme) {
+    setTheme(nextTheme);
+    try {
+      window.localStorage.setItem(PROJECTOR_THEME_KEY, nextTheme);
+    } catch {
+      // Theme switching still works in the current tab without storage.
+    }
+  }
+
   const entries = data ? data.leagues[selectedLeague] : [];
   const inProgressEntries = data ? data.inProgress : [];
 
   return (
-    <main className="projector-shell">
+    <main
+      className="projector-shell tabular-nums"
+      data-theme={theme === 'daylight' ? theme : undefined}
+    >
       <header className="projector-hero">
         <div className="projector-hero-main">
           <div className="brand-eyebrow">Экран проектора · Moonlander</div>
@@ -117,6 +140,24 @@ export function ProjectorPage({ sessionCode }: ProjectorPageProps) {
           >
             ← К табло урока
           </a>
+          <div className="team-entry-tabs projector-theme-switch" role="group" aria-label="Тема табло">
+            <button
+              type="button"
+              className={`team-entry-tab ${theme === 'dark' ? 'team-entry-tab--active' : ''}`}
+              aria-pressed={theme === 'dark'}
+              onClick={() => selectTheme('dark')}
+            >
+              Тёмный ЦУП
+            </button>
+            <button
+              type="button"
+              className={`team-entry-tab ${theme === 'daylight' ? 'team-entry-tab--active' : ''}`}
+              aria-pressed={theme === 'daylight'}
+              onClick={() => selectTheme('daylight')}
+            >
+              Светлое табло
+            </button>
+          </div>
         </div>
       </header>
 

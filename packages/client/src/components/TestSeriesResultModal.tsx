@@ -215,6 +215,16 @@ export function TestSeriesResultModal({
 
   if (result.passed) {
     const isReturnRank = result.victoryRank === 'return_to_earth';
+    const efficiencyReadout = (
+      <>
+        <div className="metric-label">КПД посадки</div>
+        <div className="metric-value metric-value--ok">{result.efficiencyPercent.toFixed(1)}%</div>
+        <div className="metric-sub">
+          Эталон серии: {result.totalReferenceFuelKg.toFixed(1)} кг
+        </div>
+      </>
+    );
+
     return (
       <div
         className="ts-modal-backdrop"
@@ -223,12 +233,18 @@ export function TestSeriesResultModal({
         aria-label="Итоги испытательной серии"
         onClick={handleBackdropClick}
       >
-        <section className="ts-modal" ref={modalRef} tabIndex={-1}>
-          <header className="ts-modal-header">
+        <section
+          className={`ts-modal tabular-nums ${isReturnRank ? 'ts-modal--wide' : ''}`}
+          ref={modalRef}
+          tabIndex={-1}
+        >
+          <header className="ts-modal-header ts-modal-header--results">
             <div>
               <div className="badge-row">
                 <span className={`badge ${isReturnRank ? 'badge--green' : 'badge--amber'}`}>
-                  Ранг победы: {VICTORY_RANK_LABELS[result.victoryRank]}
+                  {isReturnRank
+                    ? 'Испытательная серия пройдена'
+                    : `Ранг победы: ${VICTORY_RANK_LABELS[result.victoryRank]}`}
                 </span>
                 <span className="badge badge--cyan">Лига: {leagueName}</span>
                 <span className="badge">
@@ -238,13 +254,13 @@ export function TestSeriesResultModal({
               </div>
               <h2 className="ts-modal-title">
                 {isReturnRank
-                  ? 'Испытательная серия пройдена — посадочный модуль возвращается к Земле!'
+                  ? VICTORY_RANK_LABELS[result.victoryRank]
                   : 'Испытательная серия пройдена: посадка в один конец'}
               </h2>
             </div>
             <div className="ts-modal-header-actions">
               <a
-                className="btn btn--cyan btn--small"
+                className="btn btn--secondary btn--small"
                 href={
                   sessionCode
                     ? `/leaderboard?session=${encodeURIComponent(sessionCode)}&league=${craft.league}`
@@ -262,7 +278,10 @@ export function TestSeriesResultModal({
           </header>
 
           {isReturnRank ? (
-            <ReturnToEarthCanvas />
+            <div className="ts-return-hero">
+              <ReturnToEarthCanvas />
+              <div className="ts-return-efficiency">{efficiencyReadout}</div>
+            </div>
           ) : (
             <div className="ts-callout ts-callout--amber" role="status">
               Во всех {result.totalScenarios} спусках выполнена мягкая посадка, но до сохранения{' '}
@@ -272,14 +291,8 @@ export function TestSeriesResultModal({
             </div>
           )}
 
-          <div className="ts-metrics-grid">
-            <div className="metric-card">
-              <div className="metric-label">КПД посадки</div>
-              <div className="metric-value metric-value--ok">{result.efficiencyPercent.toFixed(1)}%</div>
-              <div className="metric-sub">
-                Эталон серии: {result.totalReferenceFuelKg.toFixed(1)} кг
-              </div>
-            </div>
+          <div className={`ts-metrics-grid ${isReturnRank ? 'ts-metrics-grid--return' : ''}`}>
+            {!isReturnRank && <div className="metric-card">{efficiencyReadout}</div>}
             <div className="metric-card">
               <div className="metric-label">Расход топлива (серия)</div>
               <div className="metric-value">{result.totalFuelBurnedKg.toFixed(1)} кг</div>
@@ -291,7 +304,7 @@ export function TestSeriesResultModal({
               <div className="metric-label">Остаток топлива</div>
               <div className="metric-value">{result.minRemainingFuelKg.toFixed(1)} кг (мин.)</div>
               <div className="metric-sub">
-                Средний {result.averageRemainingFuelKg.toFixed(1)} кг · резерв {result.returnReserveFuelKg} кг
+                Средний {result.averageRemainingFuelKg.toFixed(1)} кг · резерв возврата {result.returnReserveFuelKg} кг
               </div>
             </div>
           </div>

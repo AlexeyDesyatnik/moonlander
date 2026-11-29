@@ -201,11 +201,11 @@ export function LeaderboardPage() {
     }
   }
 
-  const currentLeagues = mode === 'week' ? weekData?.leagues : sessionData?.leagues;
-  const entries = currentLeagues ? currentLeagues[selectedLeague] : [];
-  const inProgressEntries =
-    mode === 'week' ? (weekData?.inProgress ?? []) : (sessionData?.inProgress ?? []);
-  const updatedAtIso = mode === 'week' ? weekData?.generatedAtIso : sessionData?.generatedAtIso;
+  const currentSession = sessionData?.session.code === activeSessionCode ? sessionData : null;
+  const currentData = mode === 'week' ? weekData : currentSession;
+  const currentLeagues = currentData?.leagues;
+  const needsSessionCode = mode === 'session' && !activeSessionCode;
+  const isLoading = !currentData && !needsSessionCode && !error;
 
   return (
     <main className="home-page">
@@ -216,8 +216,8 @@ export function LeaderboardPage() {
             <h1 className="home-title">
               {mode === 'week'
                 ? 'Лидерборд предметной недели'
-                : sessionData
-                  ? `Лидерборд урока: ${sessionData.session.title}`
+                : currentSession
+                  ? `Лидерборд урока: ${currentSession.session.title}`
                   : 'Лидерборд сессии урока'}
             </h1>
           </div>
@@ -298,21 +298,21 @@ export function LeaderboardPage() {
           {mode === 'week' && weekData && (
             <span className="badge badge--cyan">Сессий уроков в зачёте: {weekData.sessionCount}</span>
           )}
-          {mode === 'session' && sessionData && (
+          {mode === 'session' && currentSession && (
             <>
               <span className="badge badge--cyan">
-                Код входа: {sessionData.session.code}
+                Код входа: {currentSession.session.code}
               </span>
-              <span className={`badge ${sessionData.session.active ? 'badge--green' : 'badge--amber'}`}>
-                {sessionData.session.active ? 'Сессия открыта' : 'Сессия закрыта'}
+              <span className={`badge ${currentSession.session.active ? 'badge--green' : 'badge--amber'}`}>
+                {currentSession.session.active ? 'Сессия открыта' : 'Сессия закрыта'}
               </span>
-              <span className="badge">Команд в уроке: {sessionData.session.teamCount}</span>
+              <span className="badge">Команд в уроке: {currentSession.session.teamCount}</span>
             </>
           )}
           {myTeam && (
             <span className="badge badge--green">Ваша команда: «{myTeam.name}»</span>
           )}
-          {updatedAtIso && <span className="badge">Обновлено: {formatClockTime(updatedAtIso)}</span>}
+          {currentData && <span className="badge">Обновлено: {formatClockTime(currentData.generatedAtIso)}</span>}
         </div>
 
         <LeagueCountTabs
@@ -334,23 +334,33 @@ export function LeaderboardPage() {
           </div>
         )}
 
-        <LeaderboardTable
-          entries={entries}
-          league={selectedLeague}
-          showSessionColumn={mode === 'week'}
-          highlightTeamId={myTeam?.id}
-          emptyMessage={
-            mode === 'session' && !activeSessionCode
-              ? 'Введите 6-значный код сессии урока, чтобы увидеть живой рейтинг класса.'
-              : undefined
-          }
-        />
+        {isLoading && (
+          <div className="fetch-status" role="status">
+            {mode === 'week' ? 'Загружается табло предметной недели…' : 'Загружается табло сессии урока…'}
+          </div>
+        )}
 
-        <InProgressLeaderboardTable
-          entries={inProgressEntries}
-          showSessionColumn={mode === 'week'}
-          highlightTeamId={myTeam?.id}
-        />
+        {(currentData || needsSessionCode) && (
+          <LeaderboardTable
+            entries={currentLeagues?.[selectedLeague] ?? []}
+            league={selectedLeague}
+            showSessionColumn={mode === 'week'}
+            highlightTeamId={myTeam?.id}
+            emptyMessage={
+              needsSessionCode
+                ? 'Введите 6-значный код сессии урока, чтобы увидеть живой рейтинг класса.'
+                : undefined
+            }
+          />
+        )}
+
+        {currentData && (
+          <InProgressLeaderboardTable
+            entries={currentData.inProgress}
+            showSessionColumn={mode === 'week'}
+            highlightTeamId={myTeam?.id}
+          />
+        )}
 
         <p className="home-footer-link lb-footer-links">
           <a href="/">← На главную</a>
