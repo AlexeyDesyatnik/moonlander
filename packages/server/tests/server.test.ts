@@ -78,6 +78,34 @@ describe('Seam 2: Server HTTP interface and static asset serving', () => {
     }
   });
 
+  it('returns 404 for missing static assets instead of SPA index.html', async () => {
+    const app = await createApp({ staticDir: createTempStaticDir() });
+    try {
+      for (const missingAssetUrl of [
+        '/assets/missing-chunk.js',
+        '/assets/missing-style.css?v=1',
+        '/blockly-media/sprites.png',
+        '/blockly-media/missing-no-ext',
+        '/favicon.ico',
+        '/missing.js',
+      ]) {
+        const res = await app.inject({ method: 'GET', url: missingAssetUrl });
+        expect(res.statusCode, `expected 404 for ${missingAssetUrl}`).toBe(404);
+        expect(res.body).not.toContain('<div id="root">');
+      }
+
+      // SPA navigation routes still receive index.html
+      for (const spaRoute of ['/teacher', '/leaderboard?league=cadets', '/projector/ABC123']) {
+        const res = await app.inject({ method: 'GET', url: spaRoute });
+        expect(res.statusCode, `expected 200 for ${spaRoute}`).toBe(200);
+        expect(res.headers['content-type']).toContain('text/html');
+        expect(res.body).toContain('<div id="root"></div>');
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
   it.skipIf(!existsSync(join(builtClientDistDir, 'index.html')))(
     'serves the real built client bundle with zero external CDN links',
     async () => {

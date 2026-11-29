@@ -184,6 +184,49 @@ describe('Seam 1: Simulation core (Cadets)', () => {
     expect(state.throttlePercent).toBe(0);
   });
 
+  it('detects an altitude_ceiling breach when the trajectory peaks above 2 * h_0 mid-step and drops back below by step end', () => {
+    // Ceiling = 2 * 100 = 200 m.
+    // Free-fall climb near ceiling: h0 = 199.998 m, v0 = -0.1 m/s, a = +1.62 m/s^2, dt = 0.1 s.
+    // Apex at delta = 0.1 / 1.62 ~= 0.0617 s reaches h_apex ~= 200.001086 m > 200 m,
+    // while end-of-step altitude h(0.1) = 199.9999 m < 200 m.
+    const nearCeilingState = {
+      ...createInitialFlightState(testCadetCraft, { altitudeM: 100, descentSpeedMs: 0 }),
+      altitudeM: 199.998,
+      descentSpeedMs: -0.1,
+    };
+
+    const coastResult = stepFlight(nearCeilingState, testCadetCraft, 0);
+    expect(coastResult.outcome).toEqual({
+      kind: 'out_of_bounds',
+      reason: 'altitude_ceiling',
+    });
+    expect(coastResult.altitudeM).toBeGreaterThan(200);
+    expect(coastResult.actualThrustN).toBe(0);
+    expect(coastResult.throttlePercent).toBe(0);
+
+    // Mid-step fuel exhaustion case: 0.01 s powered climb + 0.09 s coast peaks at ~200.0008 m
+    // and ends at ~199.9992 m < 200 m.
+    const tinyFuelCraft: CraftConfig = {
+      ...testCadetCraft,
+      dryMassKg: 1599.84,
+      initialFuelKg: 0.16,
+    };
+    const fuelExhaustionState = {
+      ...createInitialFlightState(tinyFuelCraft, { altitudeM: 100, descentSpeedMs: 0 }),
+      altitudeM: 199.9985,
+      descentSpeedMs: -0.05,
+    };
+
+    const splitStepResult = stepFlight(fuelExhaustionState, tinyFuelCraft, 100);
+    expect(splitStepResult.outcome).toEqual({
+      kind: 'out_of_bounds',
+      reason: 'altitude_ceiling',
+    });
+    expect(splitStepResult.altitudeM).toBeGreaterThan(200);
+    expect(splitStepResult.actualThrustN).toBe(0);
+    expect(splitStepResult.throttlePercent).toBe(0);
+  });
+
   it('ends flight with out_of_bounds (time_limit) at 240 s', () => {
     const hoverCraft: CraftConfig = {
       ...testCadetCraft,

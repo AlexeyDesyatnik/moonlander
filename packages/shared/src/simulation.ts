@@ -89,6 +89,28 @@ interface KinematicsSnapshot {
 
 interface SubStepResult extends KinematicsSnapshot {
   readonly landed: boolean;
+  readonly maxAltitudeM: number;
+}
+
+function computeSubStepMaxAltitudeM(
+  startAltitudeM: number,
+  startDescentSpeedMs: number,
+  accelDown: number,
+  durationS: number,
+  endAltitudeM: number,
+): number {
+  let maxAltitudeM = Math.max(startAltitudeM, endAltitudeM);
+  if (startDescentSpeedMs < 0 && accelDown > EPSILON) {
+    const apexDelta = -startDescentSpeedMs / accelDown;
+    if (apexDelta > 0 && apexDelta < durationS) {
+      const apexAltitudeM =
+        startAltitudeM + (startDescentSpeedMs * startDescentSpeedMs) / (2 * accelDown);
+      if (apexAltitudeM > maxAltitudeM) {
+        maxAltitudeM = apexAltitudeM;
+      }
+    }
+  }
+  return maxAltitudeM;
 }
 
 function integrateConstantThrustSubStep(
@@ -115,16 +137,32 @@ function integrateConstantThrustSubStep(
       descentSpeedMs: Math.abs(rawTouchdownSpeed) < 1e-9 ? 0 : rawTouchdownSpeed,
       fuelKg: Math.max(0, snapshot.fuelKg - burnRateKgPerS * touchdownDelta),
       landed: true,
+      maxAltitudeM: computeSubStepMaxAltitudeM(
+        snapshot.altitudeM,
+        snapshot.descentSpeedMs,
+        accelDown,
+        touchdownDelta,
+        0,
+      ),
     };
   }
 
+  const endAltitudeM =
+    snapshot.altitudeM - snapshot.descentSpeedMs * subDt - 0.5 * accelDown * subDt * subDt;
+
   return {
     timeS: roundTime(snapshot.timeS + subDt),
-    altitudeM:
-      snapshot.altitudeM - snapshot.descentSpeedMs * subDt - 0.5 * accelDown * subDt * subDt,
+    altitudeM: endAltitudeM,
     descentSpeedMs: snapshot.descentSpeedMs + accelDown * subDt,
     fuelKg: Math.max(0, snapshot.fuelKg - burnRateKgPerS * subDt),
     landed: false,
+    maxAltitudeM: computeSubStepMaxAltitudeM(
+      snapshot.altitudeM,
+      snapshot.descentSpeedMs,
+      accelDown,
+      subDt,
+      endAltitudeM,
+    ),
   };
 }
 
@@ -140,9 +178,9 @@ function computeStepThrustN(
   }
 
   const effectiveTargetThrottle =
-    clampedCommandedThrottle <= EPSILON
-      ? 0
-      : Math.max(craft.minThrottlePercent, clampedCommandedThrottle);
+    clampedCommandedThrottle > 0
+      ? Math.max(craft.minThrottlePercent, clampedCommandedThrottle)
+      : 0;
   const targetThrustN = (effectiveTargetThrottle / 100) * craft.maxThrustN;
 
   if (craft.maxThrustRateNPerS === null) {
@@ -224,13 +262,17 @@ export function stepFlight(
       if (coastDt > EPSILON) {
         const dryInertialMassKg =
           craft.league === 'testers' ? craft.dryMassKg : inertialMassKg;
-        subResult = integrateConstantThrustSubStep(
+        const coastPart = integrateConstantThrustSubStep(
           { ...poweredPart, fuelKg: 0 },
           0,
           dryInertialMassKg,
           craft,
           coastDt,
         );
+        subResult = {
+          ...coastPart,
+          maxAltitudeM: Math.max(poweredPart.maxAltitudeM, coastPart.maxAltitudeM),
+        };
       } else {
         subResult = { ...poweredPart, fuelKg: 0 };
       }
@@ -266,11 +308,11 @@ export function stepFlight(
   const nextTimeS = roundTime(nextStepCount * dt);
   const altitudeCeilingM = state.initialAltitudeM * ALTITUDE_CEILING_MULTIPLIER;
 
-  if (subResult.altitudeM > altitudeCeilingM) {
+  if (subResult.maxAltitudeM > altitudeCeilingM) {
     return {
       timeS: nextTimeS,
       stepCount: nextStepCount,
-      altitudeM: subResult.altitudeM,
+      altitudeM: subResult.maxAltitudeM,
       descentSpeedMs: subResult.descentSpeedMs,
       fuelKg: subResult.fuelKg,
       throttlePercent: 0,

@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import { extname, dirname, join, resolve } from 'node:path';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -60,6 +61,11 @@ function blocklyLocalMediaPlugin(): Plugin {
 
 export default defineConfig({
   plugins: [react(), blocklyLocalMediaPlugin()],
+  resolve: {
+    alias: {
+      '@moonlander/shared': resolve(dirname(fileURLToPath(import.meta.url)), '../shared/src/index.ts'),
+    },
+  },
   server: {
     port: 5173,
     proxy: {

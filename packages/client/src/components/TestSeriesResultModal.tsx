@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ALTITUDE_CEILING_MULTIPLIER,
   LEAGUE_DESCRIPTORS,
@@ -9,6 +9,11 @@ import {
   type ProvingGroundSample,
   type TeamTestSeriesSubmissionResponse,
 } from '@moonlander/shared';
+import {
+  advanceReplayClock,
+  createInitialReplayClock,
+  type ReplayClockState,
+} from '../utils/replayPlayback.js';
 import { LanderCanvas } from './LanderCanvas.js';
 import { ReturnToEarthCanvas } from './ReturnToEarthCanvas.js';
 import { TelemetryCharts, type TelemetryPoint } from './TelemetryCharts.js';
@@ -77,9 +82,20 @@ export function TestSeriesResultModal({
   );
   const [replayPlaying, setReplayPlaying] = useState<boolean>(false);
   const [replaySpeed, setReplaySpeed] = useState<ReplaySpeed>(5);
+  const [replayRestartCount, setReplayRestartCount] = useState<number>(0);
+  const replaySpeedRef = useRef<ReplaySpeed>(replaySpeed);
+  const replayIndexRef = useRef<number>(replayIndex);
+
+  replaySpeedRef.current = replaySpeed;
+  replayIndexRef.current = replayIndex;
+
+  const updateReplayIndex = (nextIndex: number) => {
+    replayIndexRef.current = nextIndex;
+    setReplayIndex(nextIndex);
+  };
 
   useEffect(() => {
-    setReplayIndex(Math.max(0, failedSamples.length - 1));
+    updateReplayIndex(Math.max(0, failedSamples.length - 1));
     setReplayPlaying(false);
   }, [submission, failedSamples.length]);
 
@@ -87,18 +103,40 @@ export function TestSeriesResultModal({
     if (!replayPlaying || failedSamples.length <= 1) {
       return;
     }
-    const intervalMs = Math.max(16, Math.round(100 / replaySpeed));
-    const timer = window.setInterval(() => {
-      setReplayIndex((prev) => {
-        if (prev + 1 >= failedSamples.length) {
-          setReplayPlaying(false);
-          return prev;
-        }
-        return prev + 1;
-      });
-    }, intervalMs);
-    return () => window.clearInterval(timer);
-  }, [replayPlaying, replaySpeed, failedSamples.length]);
+
+    let rafId = 0;
+    let lastTimestampMs: number | null = null;
+    let clock: ReplayClockState = createInitialReplayClock(replayIndexRef.current, true);
+
+    const tick = (timestampMs: number) => {
+      if (lastTimestampMs === null) {
+        lastTimestampMs = timestampMs;
+      }
+      const elapsedRealMs = Math.max(0, timestampMs - lastTimestampMs);
+      lastTimestampMs = timestampMs;
+
+      const prevIndex = clock.index;
+      clock = advanceReplayClock(
+        clock,
+        elapsedRealMs,
+        replaySpeedRef.current,
+        failedSamples.length,
+      );
+
+      if (clock.index !== prevIndex) {
+        updateReplayIndex(clock.index);
+      }
+
+      if (clock.playing) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        setReplayPlaying(false);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [replayPlaying, replayRestartCount, failedSamples.length]);
 
   const telemetryHistory: readonly TelemetryPoint[] = useMemo(
     () =>
@@ -115,7 +153,8 @@ export function TestSeriesResultModal({
     if (failedSamples.length <= 1) {
       return;
     }
-    setReplayIndex(0);
+    updateReplayIndex(0);
+    setReplayRestartCount((n) => n + 1);
     setReplayPlaying(true);
   };
 
@@ -124,7 +163,7 @@ export function TestSeriesResultModal({
       setReplayPlaying(false);
     } else {
       if (replayIndex >= failedSamples.length - 1) {
-        setReplayIndex(0);
+        updateReplayIndex(0);
       }
       setReplayPlaying(true);
     }

@@ -148,6 +148,23 @@ describe('Seam 1: League physics — Testers', () => {
     expect(state.throttlePercent).toBeCloseTo(25, 6);
   });
 
+  it('keeps the minimum operating thrust floor even for tiny positive throttle commands (e.g. 1e-13) in Testers', () => {
+    let state = createInitialFlightState(testerEngineCraft, { altitudeM: 900, descentSpeedMs: 15 });
+
+    // Ramp up to the 25% (1500 N) minimum operating floor with a tiny positive command
+    for (let i = 0; i < 4; i++) {
+      state = stepFlight(state, testerEngineCraft, 1e-13);
+    }
+
+    expect(state.actualThrustN).toBeCloseTo(1500, 6);
+    expect(state.throttlePercent).toBeCloseTo(25, 6);
+
+    // Must not shut down the running engine either
+    const next = stepFlight(state, testerEngineCraft, 1e-13);
+    expect(next.actualThrustN).toBeCloseTo(1500, 6);
+    expect(next.throttlePercent).toBeCloseTo(25, 6);
+  });
+
   it('caps thrust ramp-up and ramp-down speed to maxThrustRateNPerS in Testers', () => {
     let state = createInitialFlightState(testerEngineCraft, { altitudeM: 900, descentSpeedMs: 15 });
 

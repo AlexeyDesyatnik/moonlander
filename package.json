@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "build": "npm run build --workspace=@moonlander/shared && npm run build --workspace=@moonlander/client && npm run build --workspace=@moonlander/server",
-    "typecheck": "npm run typecheck --workspace=@moonlander/shared && npm run typecheck --workspace=@moonlander/server && npm run typecheck --workspace=@moonlander/client && tsc -p e2e/tsconfig.json --noEmit",
+    "typecheck": "npm run build --workspace=@moonlander/shared && npm run typecheck --workspace=@moonlander/server && npm run typecheck --workspace=@moonlander/client && tsc -p e2e/tsconfig.json --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:watch": "vitest",

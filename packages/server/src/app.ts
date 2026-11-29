@@ -20,6 +20,15 @@ export interface AppOptions {
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const defaultStaticDir = resolve(currentDir, '../../client/dist');
+const STATIC_ASSET_DIRS = ['/assets', '/blockly-media'] as const;
+
+function isStaticAssetRequestPath(pathname: string): boolean {
+  if (STATIC_ASSET_DIRS.some((dir) => pathname === dir || pathname.startsWith(`${dir}/`))) {
+    return true;
+  }
+  const lastSegment = pathname.slice(pathname.lastIndexOf('/') + 1);
+  return lastSegment.includes('.');
+}
 
 export async function createApp(options: AppOptions = {}): Promise<FastifyInstance> {
   const app = Fastify({
@@ -52,10 +61,11 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
   }
 
   app.setNotFoundHandler((request, reply) => {
-    if (request.url.startsWith('/api/') || request.url === '/api') {
+    const pathname = request.url.split('?')[0] ?? request.url;
+    if (pathname.startsWith('/api/') || pathname === '/api') {
       return reply.code(404).send({ error: 'Not Found' });
     }
-    if (hasStaticDir && request.method === 'GET') {
+    if (hasStaticDir && request.method === 'GET' && !isStaticAssetRequestPath(pathname)) {
       return reply.sendFile('index.html');
     }
     return reply.code(404).send({ error: 'Not Found' });
