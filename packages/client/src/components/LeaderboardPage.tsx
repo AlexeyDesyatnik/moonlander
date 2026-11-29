@@ -12,6 +12,7 @@ import {
   fetchTeamSession,
   fetchWeekLeaderboard,
 } from '../api/lessonApi.js';
+import { isAbortError, LatestRequestGuard } from '../api/latestRequest.js';
 import { loadStoredTeamSession } from '../api/teamSessionStorage.js';
 import { formatClockTime } from '../utils/format.js';
 import { LeaderboardTable, LeagueCountTabs } from './LeaderboardTable.js';
@@ -82,31 +83,51 @@ export function LeaderboardPage() {
     };
   }, []);
 
+  const [requestGuard] = useState(() => new LatestRequestGuard());
+
   const refreshWeek = useCallback(async () => {
+    const req = requestGuard.start();
     try {
-      const next = await fetchWeekLeaderboard();
+      const next = await fetchWeekLeaderboard(req.signal);
+      if (!req.isCurrent()) {
+        return;
+      }
       setWeekData(next);
       setError(null);
     } catch (err) {
+      if (!req.isCurrent() || isAbortError(err)) {
+        return;
+      }
       setError(err instanceof Error ? err.message : 'Не удалось загрузить табло предметной недели');
     }
-  }, []);
+  }, [requestGuard]);
 
-  const refreshSession = useCallback(async (code: string) => {
-    const normalized = code.trim().toUpperCase();
-    if (!normalized) {
-      setSessionData(null);
-      return;
-    }
-    try {
-      const next = await fetchSessionLeaderboard(normalized);
-      setSessionData(next);
-      setError(null);
-    } catch (err) {
-      setSessionData(null);
-      setError(err instanceof Error ? err.message : 'Не удалось загрузить табло сессии урока');
-    }
-  }, []);
+  const refreshSession = useCallback(
+    async (code: string) => {
+      const normalized = code.trim().toUpperCase();
+      if (!normalized) {
+        requestGuard.cancel();
+        setSessionData(null);
+        return;
+      }
+      const req = requestGuard.start();
+      try {
+        const next = await fetchSessionLeaderboard(normalized, req.signal);
+        if (!req.isCurrent()) {
+          return;
+        }
+        setSessionData(next);
+        setError(null);
+      } catch (err) {
+        if (!req.isCurrent() || isAbortError(err)) {
+          return;
+        }
+        setSessionData(null);
+        setError(err instanceof Error ? err.message : 'Не удалось загрузить табло сессии урока');
+      }
+    },
+    [requestGuard],
+  );
 
   useEffect(() => {
     if (mode === 'week') {
@@ -114,18 +135,25 @@ export function LeaderboardPage() {
       const timer = window.setInterval(() => {
         void refreshWeek();
       }, WEEK_POLL_MS);
-      return () => window.clearInterval(timer);
+      return () => {
+        window.clearInterval(timer);
+        requestGuard.cancel();
+      };
     }
 
     if (!activeSessionCode) {
+      requestGuard.cancel();
       return;
     }
     void refreshSession(activeSessionCode);
     const timer = window.setInterval(() => {
       void refreshSession(activeSessionCode);
     }, SESSION_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [mode, activeSessionCode, refreshWeek, refreshSession]);
+    return () => {
+      window.clearInterval(timer);
+      requestGuard.cancel();
+    };
+  }, [mode, activeSessionCode, refreshWeek, refreshSession, requestGuard]);
 
   function handleOpenSession(event: FormEvent) {
     event.preventDefault();

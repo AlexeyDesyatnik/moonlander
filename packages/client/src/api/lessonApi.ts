@@ -14,6 +14,7 @@ import type {
   TeamTestSeriesSubmissionResponse,
   WeekLeaderboardResponse,
 } from '@moonlander/shared';
+import { isAbortError } from './latestRequest.js';
 
 export class ApiError extends Error {
   constructor(
@@ -32,6 +33,7 @@ interface RequestOptions {
   readonly token?: string;
   readonly body?: unknown;
   readonly keepalive?: boolean;
+  readonly signal?: AbortSignal;
 }
 
 async function fetchChecked(path: string, options: RequestOptions = {}): Promise<Response> {
@@ -50,8 +52,12 @@ async function fetchChecked(path: string, options: RequestOptions = {}): Promise
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       keepalive: options.keepalive,
+      signal: options.signal,
     });
-  } catch {
+  } catch (err) {
+    if (isAbortError(err)) {
+      throw err;
+    }
     throw new ApiError(0, NETWORK_ERROR_MESSAGE);
   }
 
@@ -62,7 +68,10 @@ async function fetchChecked(path: string, options: RequestOptions = {}): Promise
       if (typeof payload === 'object' && payload !== null && 'error' in payload) {
         message = String((payload as { error: unknown }).error);
       }
-    } catch {
+    } catch (err) {
+      if (isAbortError(err)) {
+        throw err;
+      }
       // Non-JSON body (e.g. a proxy error page): fall through to status fallback.
     }
     throw new ApiError(response.status, message);
@@ -78,7 +87,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
   try {
     return (await response.json()) as T;
-  } catch {
+  } catch (err) {
+    if (isAbortError(err)) {
+      throw err;
+    }
     throw new ApiError(response.status, `Ошибка сервера (${response.status})`);
   }
 }
@@ -93,9 +105,13 @@ export async function teacherLogin(password: string): Promise<string> {
   return result.token;
 }
 
-export async function listLessonSessions(token: string): Promise<LessonSessionSummary[]> {
+export async function listLessonSessions(
+  token: string,
+  signal?: AbortSignal,
+): Promise<LessonSessionSummary[]> {
   const result = await request<{ sessions: LessonSessionSummary[] }>('/api/teacher/sessions', {
     token,
+    signal,
   });
   return result.sessions;
 }
@@ -189,21 +205,26 @@ export function submitTeamTestSeries(
 
 // ---- public leaderboards & teacher monitoring / moderation / CSV -----------------------------
 
-export function fetchSessionLeaderboard(sessionCode: string): Promise<SessionLeaderboardResponse> {
+export function fetchSessionLeaderboard(
+  sessionCode: string,
+  signal?: AbortSignal,
+): Promise<SessionLeaderboardResponse> {
   return request<SessionLeaderboardResponse>(
     `/api/leaderboards/sessions/${encodeURIComponent(sessionCode.trim())}`,
+    { signal },
   );
 }
 
-export function fetchWeekLeaderboard(): Promise<WeekLeaderboardResponse> {
-  return request<WeekLeaderboardResponse>('/api/leaderboards/week');
+export function fetchWeekLeaderboard(signal?: AbortSignal): Promise<WeekLeaderboardResponse> {
+  return request<WeekLeaderboardResponse>('/api/leaderboards/week', { signal });
 }
 
 export function fetchTeacherSessionDetail(
   token: string,
   sessionId: number,
+  signal?: AbortSignal,
 ): Promise<TeacherSessionDetail> {
-  return request<TeacherSessionDetail>(`/api/teacher/sessions/${sessionId}`, { token });
+  return request<TeacherSessionDetail>(`/api/teacher/sessions/${sessionId}`, { token, signal });
 }
 
 export function moderateTeacherTeam(

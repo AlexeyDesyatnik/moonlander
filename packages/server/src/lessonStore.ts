@@ -348,11 +348,11 @@ export class LessonStore {
 
   // ---- teams -------------------------------------------------------------------------------
 
-  /** Names of the visible Teams in a Lesson Session, for picking one on the recovery screen. */
+  /** Names of all Teams in a Lesson Session, for picking one on the PIN recovery screen. */
   listTeamNames(rawCode: string): SessionTeamName[] {
     const session = this.findSessionByCode(rawCode);
     const rows = this.db
-      .prepare('SELECT id, name FROM teams WHERE session_id = ? AND hidden = 0 ORDER BY name_key')
+      .prepare('SELECT id, name FROM teams WHERE session_id = ? ORDER BY name_key')
       .all(session.id) as unknown as Array<{ id: number; name: string }>;
     return rows.map((row) => ({ id: row.id, name: row.name }));
   }

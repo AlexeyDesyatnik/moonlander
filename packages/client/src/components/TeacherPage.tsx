@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   LEAGUES,
   LEAGUE_DESCRIPTORS,
@@ -25,6 +25,7 @@ import {
   setLessonSessionActive,
   teacherLogin,
 } from '../api/lessonApi.js';
+import { isAbortError, LatestRequestGuard } from '../api/latestRequest.js';
 import { LeaderboardTable, LeagueCountTabs } from './LeaderboardTable.js';
 
 const TEACHER_TOKEN_KEY = 'moonlander:teacher-token:v1';
@@ -75,15 +76,26 @@ export function TeacherPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const selectedSessionIdRef = useRef<number | null>(null);
+  const [listGuard] = useState(() => new LatestRequestGuard());
+  const [detailGuard] = useState(() => new LatestRequestGuard());
+
+  const selectSessionId = useCallback((id: number | null) => {
+    selectedSessionIdRef.current = id;
+    setSelectedSessionId(id);
+  }, []);
+
   const logout = useCallback(() => {
+    listGuard.cancel();
+    detailGuard.cancel();
     writeStoredToken(null);
     setToken(null);
     setSessions([]);
-    setSelectedSessionId(null);
+    selectSessionId(null);
     setSessionDetail(null);
     setSessionLeaderboard(null);
     setEditingTeamId(null);
-  }, []);
+  }, [detailGuard, listGuard, selectSessionId]);
 
   const handleFailure = useCallback(
     (err: unknown) => {
@@ -98,15 +110,27 @@ export function TeacherPage() {
   );
 
   const refreshSelectedSession = useCallback(
-    async (authToken: string, targetSession: LessonSessionSummary) => {
-      const [detail, leaderboard] = await Promise.all([
-        fetchTeacherSessionDetail(authToken, targetSession.id),
-        fetchSessionLeaderboard(targetSession.code),
-      ]);
-      setSessionDetail(detail);
-      setSessionLeaderboard(leaderboard);
+    async (authToken: string, targetSession: LessonSessionSummary): Promise<boolean> => {
+      const req = detailGuard.start();
+      try {
+        const [detail, leaderboard] = await Promise.all([
+          fetchTeacherSessionDetail(authToken, targetSession.id, req.signal),
+          fetchSessionLeaderboard(targetSession.code, req.signal),
+        ]);
+        if (!req.isCurrent()) {
+          return false;
+        }
+        setSessionDetail(detail);
+        setSessionLeaderboard(leaderboard);
+        return true;
+      } catch (err) {
+        if (!req.isCurrent() || isAbortError(err)) {
+          return false;
+        }
+        throw err;
+      }
     },
-    [],
+    [detailGuard],
   );
 
   const refresh = useCallback(
@@ -114,29 +138,40 @@ export function TeacherPage() {
       if (!token) {
         return;
       }
+      const listReq = listGuard.start();
       try {
-        const list = await listLessonSessions(token);
+        const list = await listLessonSessions(token, listReq.signal);
+        if (!listReq.isCurrent()) {
+          return;
+        }
         setSessions(list);
-        const targetId = preferredId !== undefined ? preferredId : selectedSessionId;
+        const targetId = preferredId !== undefined ? preferredId : selectedSessionIdRef.current;
         const resolved =
           (targetId !== null ? list.find((s) => s.id === targetId) : undefined) ?? list[0] ?? null;
 
         if (resolved) {
-          if (resolved.id !== selectedSessionId) {
-            setSelectedSessionId(resolved.id);
+          if (resolved.id !== selectedSessionIdRef.current) {
+            selectSessionId(resolved.id);
           }
-          await refreshSelectedSession(token, resolved);
+          const committed = await refreshSelectedSession(token, resolved);
+          if (!committed || !listReq.isCurrent()) {
+            return;
+          }
         } else {
-          setSelectedSessionId(null);
+          detailGuard.cancel();
+          selectSessionId(null);
           setSessionDetail(null);
           setSessionLeaderboard(null);
         }
         setError(null);
       } catch (err) {
+        if (!listReq.isCurrent() || isAbortError(err)) {
+          return;
+        }
         handleFailure(err);
       }
     },
-    [token, selectedSessionId, refreshSelectedSession, handleFailure],
+    [token, listGuard, detailGuard, selectSessionId, refreshSelectedSession, handleFailure],
   );
 
   useEffect(() => {
@@ -147,8 +182,12 @@ export function TeacherPage() {
     const timer = window.setInterval(() => {
       void refresh();
     }, TEACHER_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [token, refresh]);
+    return () => {
+      window.clearInterval(timer);
+      listGuard.cancel();
+      detailGuard.cancel();
+    };
+  }, [token, refresh, listGuard, detailGuard]);
 
   async function handleLogin(event: FormEvent) {
     event.preventDefault();
@@ -176,7 +215,7 @@ export function TeacherPage() {
     try {
       const created = await createLessonSession(token, title);
       setTitle('');
-      setSelectedSessionId(created.id);
+      selectSessionId(created.id);
       await refresh(created.id);
     } catch (err) {
       handleFailure(err);
@@ -192,7 +231,7 @@ export function TeacherPage() {
     setError(null);
     try {
       await setLessonSessionActive(token, session.id, !session.active);
-      await refresh(selectedSessionId);
+      await refresh(selectedSessionIdRef.current);
     } catch (err) {
       handleFailure(err);
     }
@@ -202,7 +241,8 @@ export function TeacherPage() {
     if (!token) {
       return;
     }
-    setSelectedSessionId(session.id);
+    listGuard.cancel();
+    selectSessionId(session.id);
     setEditingTeamId(null);
     setError(null);
     try {
@@ -220,7 +260,7 @@ export function TeacherPage() {
     setError(null);
     try {
       await moderateTeacherTeam(token, team.id, { hidden: !team.hidden });
-      await refresh(selectedSessionId);
+      await refresh(selectedSessionIdRef.current);
     } catch (err) {
       handleFailure(err);
     } finally {
@@ -239,7 +279,7 @@ export function TeacherPage() {
       await moderateTeacherTeam(token, teamId, { name: editingName });
       setEditingTeamId(null);
       setEditingName('');
-      await refresh(selectedSessionId);
+      await refresh(selectedSessionIdRef.current);
     } catch (err) {
       handleFailure(err);
     } finally {

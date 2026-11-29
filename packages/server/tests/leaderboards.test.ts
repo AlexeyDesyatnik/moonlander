@@ -613,7 +613,7 @@ describe('Seam 2: leaderboards, projector screen, teacher monitoring, moderation
     });
   });
 
-  it('allows the teacher to rename, hide, and unhide a team with immediate reflection in public leaderboards and recovery list', async () => {
+  it('allows the teacher to rename, hide, and unhide a team with immediate reflection in public leaderboards while keeping PIN recovery available', async () => {
     const clock = { ms: Date.UTC(2026, 9, 20, 12, 0, 0) };
     const app = await startApp(clock);
     const teacherToken = await loginTeacher(app);
@@ -708,7 +708,8 @@ describe('Seam 2: leaderboards, projector screen, teacher monitoring, moderation
       [2, 'Гагарин'],
     ]);
 
-    // Hide badTeam -> immediately excluded from session/week leaderboards and recovery list, recomputes places
+    // Hide badTeam -> immediately excluded from session/week leaderboards (recomputing places),
+    // but remains selectable in the PIN recovery list and recoverable by PIN.
     const hideRes = await app.inject({
       method: 'PATCH',
       url: `/api/teacher/teams/${badTeam.team.id}`,
@@ -733,7 +734,20 @@ describe('Seam 2: leaderboards, projector screen, teacher monitoring, moderation
     const recoveryNames = (
       await app.inject({ method: 'GET', url: `/api/lesson-sessions/${sessionA.code}/teams` })
     ).json().teams;
-    expect(recoveryNames.map((t: any) => t.name)).toEqual(['Гагарин']);
+    expect(recoveryNames.map((t: any) => t.name)).toEqual(['Аполлон-11', 'Гагарин']);
+
+    const recoverHiddenRes = await app.inject({
+      method: 'POST',
+      url: '/api/teams/recover',
+      payload: {
+        sessionCode: sessionA.code,
+        teamId: badTeam.team.id,
+        pin: badTeam.pin,
+      },
+    });
+    expect(recoverHiddenRes.statusCode).toBe(200);
+    expect(recoverHiddenRes.json().team.id).toBe(badTeam.team.id);
+    expect(recoverHiddenRes.json().team.name).toBe('Аполлон-11');
 
     // Teacher detail still shows hidden team
     const teacherDetail = (
@@ -865,5 +879,39 @@ describe('Seam 2: leaderboards, projector screen, teacher monitoring, moderation
       `Инженеры,1,"Команда ""Восток"", 8Б","8Б, ""физика""",${sessionA.code},Посадка с возвратом,`,
     );
     expect(weekCsv).not.toContain('Скрытая');
+  });
+
+  it('neutralizes formula-prefixed team and session names in HTTP CSV exports while keeping numeric columns numeric', async () => {
+    const clock = { ms: Date.UTC(2026, 9, 21, 10, 0, 0) };
+    const app = await startApp(clock);
+    const teacherToken = await loginTeacher(app);
+
+    const session = await createLessonSession(app, teacherToken, '+1+2, "физика"');
+    const formulaTeam = await joinTeam(app, session.code, '=SUM(A1:A2)');
+
+    clock.ms += 120_000;
+    await submitProgram(app, formulaTeam.token, 'cadets', makeCadetsHundredPercentProgram());
+
+    const sessionCsvRes = await app.inject({
+      method: 'GET',
+      url: `/api/teacher/sessions/${session.id}/export.csv`,
+      headers: { authorization: `Bearer ${teacherToken}` },
+    });
+    expect(sessionCsvRes.statusCode).toBe(200);
+    const sessionLines = sessionCsvRes.body.slice(1).trimEnd().split('\r\n');
+    expect(sessionLines).toHaveLength(2);
+    expect(sessionLines[1]).toContain(
+      `Курсанты,1,'=SUM(A1:A2),"'+1+2, ""физика""",${session.code},Посадка с возвратом,100.00,`,
+    );
+
+    const weekCsvRes = await app.inject({
+      method: 'GET',
+      url: '/api/teacher/export/week.csv',
+      headers: { authorization: `Bearer ${teacherToken}` },
+    });
+    expect(weekCsvRes.statusCode).toBe(200);
+    const weekLines = weekCsvRes.body.slice(1).trimEnd().split('\r\n');
+    expect(weekLines).toHaveLength(2);
+    expect(weekLines[1]).toBe(sessionLines[1]);
   });
 });
