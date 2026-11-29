@@ -80,13 +80,37 @@ docker compose exec -T app rm -f /tmp/backup.db
 
 ### Восстановление из резервной копии
 
-Остановите контейнер `app`, замените файл базы (удалив старые `-wal`/`-shm` журналы) и запустите сервис снова:
+Остановите контейнер `app`, скопируйте резервную копию во временный файл на том же томе `/data`, проверьте её целостность через `PRAGMA integrity_check` и только после успешной проверки замените рабочую базу (удалив старые `-wal`/`-shm` журналы). При опечатке в имени файла, нехватке места или повреждённой копии исходная база остаётся нетронутой:
 
 ```bash
+BACKUP_FILE="<ИМЯ_ФАЙЛА>.db"
 docker compose stop app
-docker compose run --rm -T -v "$(pwd)/backups:/backups:ro" --entrypoint sh app -c \
-  'rm -f /data/moonlander.db /data/moonlander.db-wal /data/moonlander.db-shm && cp /backups/<ИМЯ_ФАЙЛА>.db /data/moonlander.db'
-docker compose start app
+docker compose run --rm -T \
+  -e BACKUP_FILE="${BACKUP_FILE}" \
+  -v "$(pwd)/backups:/backups:ro" \
+  --entrypoint sh app -c '
+    set -eu
+    SRC="/backups/${BACKUP_FILE}"
+    TMP="/data/moonlander.db.restore"
+    cleanup() { rm -f "$TMP"; }
+    trap cleanup EXIT
+
+    test -s "$SRC"
+    cp "$SRC" "$TMP"
+    node -e "
+      const { DatabaseSync } = require(\"node:sqlite\");
+      const db = new DatabaseSync(process.argv[1], { readOnly: true });
+      const rows = db.prepare(\"PRAGMA integrity_check\").all();
+      db.close();
+      if (rows.length !== 1 || rows[0].integrity_check !== \"ok\") {
+        console.error(\"integrity_check failed:\", rows);
+        process.exit(1);
+      }
+    " "$TMP"
+
+    mv -f "$TMP" /data/moonlander.db
+    rm -f /data/moonlander.db-wal /data/moonlander.db-shm
+  ' && docker compose start app
 ```
 
 ## Автоматический деплой через GitHub Actions (GHCR + SSH)
