@@ -16,7 +16,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: deploy-production
@@ -52,7 +51,10 @@ jobs:
   build:
     name: Build & Push Image to GHCR
     needs: verify
-    if: ${{ inputs.image_tag == '' && (needs.verify.result == 'success' || needs.verify.result == 'skipped') }}
+    if: ${{ !cancelled() && inputs.image_tag == '' && (needs.verify.result == 'success' || needs.verify.result == 'skipped') }}
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     outputs:
       image: ${{ steps.meta.outputs.image }}
@@ -95,6 +97,9 @@ jobs:
     name: Deploy to VPS via SSH
     needs: [verify, build]
     if: ${{ !cancelled() && (needs.verify.result == 'success' || needs.verify.result == 'skipped') && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    permissions:
+      contents: read
+      packages: read
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -123,12 +128,14 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}
+          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
         run: |
           missing=()
           [[ -z "${VPS_HOST}" ]] && missing+=(VPS_HOST)
           [[ -z "${VPS_USER}" ]] && missing+=(VPS_USER)
           [[ -z "${VPS_SSH_KEY}" ]] && missing+=(VPS_SSH_KEY)
           [[ -z "${VPS_APP_DIR}" ]] && missing+=(VPS_APP_DIR)
+          [[ -z "${VPS_SSH_KNOWN_HOSTS}" ]] && missing+=(VPS_SSH_KNOWN_HOSTS)
           if [[ "${#missing[@]}" -gt 0 ]]; then
             echo "ERROR: Missing required GitHub Actions secret(s): ${missing[*]}" >&2
             echo "See docs/deploy-vps.md for setup instructions." >&2
@@ -137,8 +144,6 @@ jobs:
 
       - name: Configure SSH
         env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
         run: |
@@ -146,11 +151,7 @@ jobs:
           chmod 700 ~/.ssh
           printf '%s\n' "${VPS_SSH_KEY}" | tr -d '\r' > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
-          if [[ -n "${VPS_SSH_KNOWN_HOSTS}" ]]; then
-            printf '%s\n' "${VPS_SSH_KNOWN_HOSTS}" | tr -d '\r' > ~/.ssh/known_hosts
-          else
-            ssh-keyscan -p "${VPS_PORT}" -H "${VPS_HOST}" >> ~/.ssh/known_hosts
-          fi
+          printf '%s\n' "${VPS_SSH_KNOWN_HOSTS}" | tr -d '\r' > ~/.ssh/known_hosts
           chmod 644 ~/.ssh/known_hosts
 
       - name: Sync deployment files & run remote deploy
@@ -164,7 +165,7 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           REMOTE_DIR_ESCAPED="${VPS_APP_DIR/#\~/\$HOME}"
-          SSH_OPTS=(-i ~/.ssh/id_deploy -o BatchMode=yes -o ConnectTimeout=15)
+          SSH_OPTS=(-i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15)
 
           ssh "${SSH_OPTS[@]}" -p "${VPS_PORT}" "${VPS_USER}@${VPS_HOST}" \
             "mkdir -p \"${REMOTE_DIR_ESCAPED}/scripts\""

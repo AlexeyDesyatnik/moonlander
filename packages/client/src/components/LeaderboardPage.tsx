@@ -134,13 +134,24 @@ export function LeaderboardPage() {
   );
 
   useEffect(() => {
+    let disposed = false;
+    let timer: number | null = null;
+
     if (mode === 'week') {
-      void refreshWeek();
-      const timer = window.setInterval(() => {
-        void refreshWeek();
-      }, WEEK_POLL_MS);
+      const poll = async () => {
+        await refreshWeek();
+        if (!disposed) {
+          timer = window.setTimeout(() => {
+            void poll();
+          }, WEEK_POLL_MS);
+        }
+      };
+      void poll();
       return () => {
-        window.clearInterval(timer);
+        disposed = true;
+        if (timer !== null) {
+          window.clearTimeout(timer);
+        }
         requestGuard.cancel();
       };
     }
@@ -149,12 +160,21 @@ export function LeaderboardPage() {
       requestGuard.cancel();
       return;
     }
-    void refreshSession(activeSessionCode);
-    const timer = window.setInterval(() => {
-      void refreshSession(activeSessionCode);
-    }, SESSION_POLL_MS);
+
+    const poll = async () => {
+      await refreshSession(activeSessionCode);
+      if (!disposed) {
+        timer = window.setTimeout(() => {
+          void poll();
+        }, SESSION_POLL_MS);
+      }
+    };
+    void poll();
     return () => {
-      window.clearInterval(timer);
+      disposed = true;
+      if (timer !== null) {
+        window.clearTimeout(timer);
+      }
       requestGuard.cancel();
     };
   }, [mode, activeSessionCode, refreshWeek, refreshSession, requestGuard]);

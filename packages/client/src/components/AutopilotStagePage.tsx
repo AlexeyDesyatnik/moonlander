@@ -59,6 +59,7 @@ interface AutopilotStagePageProps {
     league: League,
     program: AutopilotProgram,
     blocklyState: BlocklyWorkspaceState,
+    localRevision?: string,
   ) => void;
 }
 
@@ -110,7 +111,7 @@ export function AutopilotStagePage({
   const persistDraft = useCallback(
     (program: AutopilotProgram, blocklyState: BlocklyWorkspaceState) => {
       const saved = saveAutopilotDraft(craft.league, program, blocklyState, draftScope);
-      onDraftSaved?.(craft.league, program, blocklyState);
+      onDraftSaved?.(craft.league, program, blocklyState, saved.localRevision);
       setDraftSaveStatus(resolveDraftSaveStatus(saved.isPersisted));
       setLastSavedAt(saved.isPersisted ? formatClockTime(saved.updatedAtIso) : '');
       setProgramRevision((rev) => rev + 1);

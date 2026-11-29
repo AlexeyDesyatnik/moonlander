@@ -23,9 +23,16 @@ export interface StoredAutopilotDraft {
   readonly blocklyState: BlocklyWorkspaceState;
   readonly isPersisted: boolean;
   readonly pendingSync: boolean;
+  readonly localRevision?: string;
 }
 
 const STORAGE_KEY_PREFIX = 'moonlander:autopilot-draft:v1:';
+let localRevisionCounter = 0;
+
+function createLocalRevision(updatedAtIso: string): string {
+  localRevisionCounter += 1;
+  return `${updatedAtIso}:${localRevisionCounter}:${Math.random().toString(36).slice(2, 8)}`;
+}
 
 export function getDraftScopeKey(scope: DraftScope): string {
   if (scope.kind === 'free_flight') {
@@ -84,6 +91,8 @@ export function loadAutopilotDraft(
               ? parsed.updatedAtIso
               : new Date().toISOString();
           const pendingSync = parsed.pendingSync === true;
+          const localRevision =
+            typeof parsed.localRevision === 'string' ? parsed.localRevision : undefined;
           const validation = validateAutopilotProgram(parsed.program);
           if (validation.valid) {
             const blocklyState = isPlainObject(parsed.blocklyState)
@@ -97,6 +106,7 @@ export function loadAutopilotDraft(
               blocklyState,
               isPersisted: true,
               pendingSync,
+              ...(localRevision ? { localRevision } : {}),
             };
           }
           if (isPlainObject(parsed.blocklyState)) {
@@ -108,6 +118,7 @@ export function loadAutopilotDraft(
               blocklyState: parsed.blocklyState,
               isPersisted: true,
               pendingSync,
+              ...(localRevision ? { localRevision } : {}),
             };
           }
         }
@@ -137,6 +148,7 @@ export function saveAutopilotDraft(
 ): StoredAutopilotDraft {
   const updatedAtIso = new Date().toISOString();
   const pendingSync = scope.kind === 'team';
+  const localRevision = createLocalRevision(updatedAtIso);
   let isPersisted = false;
 
   try {
@@ -150,6 +162,7 @@ export function saveAutopilotDraft(
           program,
           blocklyState,
           pendingSync,
+          localRevision,
         }),
       );
       isPersisted = true;
@@ -166,11 +179,20 @@ export function saveAutopilotDraft(
     blocklyState,
     isPersisted,
     pendingSync: isPersisted ? pendingSync : false,
+    ...(isPersisted ? { localRevision } : {}),
   };
 }
 
-/** Marks a locally stored draft as synchronized with the server. */
-export function markAutopilotDraftSynced(league: League, scope: DraftScope): void {
+/**
+ * Marks a locally stored draft as synchronized with the server.
+ * When expectedRevision is provided, only clears pendingSync if the stored draft
+ * still matches that exact revision (prevents a stale tab from clearing a newer edit).
+ */
+export function markAutopilotDraftSynced(
+  league: League,
+  scope: DraftScope,
+  expectedRevision?: string,
+): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) {
       return;
@@ -184,6 +206,17 @@ export function markAutopilotDraftSynced(league: League, scope: DraftScope): voi
     if (!isPlainObject(parsed) || parsed.pendingSync !== true) {
       return;
     }
+    if (expectedRevision !== undefined) {
+      const currentRevision =
+        typeof parsed.localRevision === 'string'
+          ? parsed.localRevision
+          : typeof parsed.updatedAtIso === 'string'
+            ? parsed.updatedAtIso
+            : undefined;
+      if (currentRevision !== expectedRevision) {
+        return;
+      }
+    }
     window.localStorage.setItem(
       key,
       JSON.stringify({
@@ -196,12 +229,34 @@ export function markAutopilotDraftSynced(league: League, scope: DraftScope): voi
   }
 }
 
-/** Removes every locally stored League draft within the given scope. */
-export function clearAutopilotDrafts(scope: DraftScope = FREE_FLIGHT_DRAFT_SCOPE): void {
+export interface ClearAutopilotDraftsOptions {
+  /** When true, keeps drafts that still have unsynced local edits (pendingSync === true). */
+  readonly preservePendingSync?: boolean;
+}
+
+/** Removes locally stored League drafts within the given scope. */
+export function clearAutopilotDrafts(
+  scope: DraftScope = FREE_FLIGHT_DRAFT_SCOPE,
+  options?: ClearAutopilotDraftsOptions,
+): void {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       for (const league of LEAGUES) {
-        window.localStorage.removeItem(getDraftStorageKey(league, scope));
+        const key = getDraftStorageKey(league, scope);
+        if (options?.preservePendingSync) {
+          const raw = window.localStorage.getItem(key);
+          if (raw) {
+            try {
+              const parsed: unknown = JSON.parse(raw);
+              if (isPlainObject(parsed) && parsed.pendingSync === true) {
+                continue;
+              }
+            } catch {
+              // Corrupted entry can safely be removed.
+            }
+          }
+        }
+        window.localStorage.removeItem(key);
       }
     }
   } catch {

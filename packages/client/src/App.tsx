@@ -137,7 +137,7 @@ function MissionApp() {
     }
     clearStoredTeamSession();
     if (teamScope) {
-      clearAutopilotDrafts(teamScope);
+      clearAutopilotDrafts(teamScope, { preservePendingSync: true });
     }
     setTeam(null);
     setTeamBestResults({});
@@ -224,8 +224,13 @@ function MissionApp() {
   }, []);
 
   const handleDraftSaved = useCallback(
-    (league: League, program: AutopilotProgram, blocklyState: BlocklyWorkspaceState) => {
-      syncRef.current?.queueDraft(league, { program, blocklyState });
+    (
+      league: League,
+      program: AutopilotProgram,
+      blocklyState: BlocklyWorkspaceState,
+      localRevision?: string,
+    ) => {
+      syncRef.current?.queueDraft(league, { program, blocklyState }, localRevision);
     },
     [],
   );

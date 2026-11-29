@@ -141,7 +141,7 @@ docker compose run --rm -T \
    | `VPS_SSH_KEY` | Да | Полное содержимое приватного ключа (`~/.ssh/moonlander_deploy`) |
    | `VPS_APP_DIR` | Да | Путь к каталогу с `.env` на VPS (например `/root/moonlander` или `/opt/moonlander`) |
    | `VPS_PORT` | Нет | SSH-порт, если отличается от `22` |
-   | `VPS_SSH_KNOWN_HOSTS` | Нет | Строка из `ssh-keyscan -H <VPS_HOST>` для строгой фиксации отпечатка хоста |
+   | `VPS_SSH_KNOWN_HOSTS` | Да | Заранее проверенная строка из `ssh-keyscan -H <VPS_HOST>` (или с `-p <VPS_PORT>`) для строгой проверки подлинности хоста |
 
    > Для приватных репозиториев отдельный токен для GHCR не требуется: workflow передаёт временный `GITHUB_TOKEN` по stdin и сразу выполняет `docker logout ghcr.io` после скачивания образа.
 

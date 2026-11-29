@@ -89,28 +89,33 @@ interface KinematicsSnapshot {
 
 interface SubStepResult extends KinematicsSnapshot {
   readonly landed: boolean;
-  readonly maxAltitudeM: number;
+  readonly peakSnapshot: KinematicsSnapshot;
 }
 
-function computeSubStepMaxAltitudeM(
-  startAltitudeM: number,
-  startDescentSpeedMs: number,
+function computeSubStepPeakSnapshot(
+  start: KinematicsSnapshot,
+  end: KinematicsSnapshot,
   accelDown: number,
+  burnRateKgPerS: number,
   durationS: number,
-  endAltitudeM: number,
-): number {
-  let maxAltitudeM = Math.max(startAltitudeM, endAltitudeM);
-  if (startDescentSpeedMs < 0 && accelDown > EPSILON) {
-    const apexDelta = -startDescentSpeedMs / accelDown;
+): KinematicsSnapshot {
+  let peak: KinematicsSnapshot = end.altitudeM >= start.altitudeM ? end : start;
+  if (start.descentSpeedMs < 0 && accelDown > EPSILON) {
+    const apexDelta = -start.descentSpeedMs / accelDown;
     if (apexDelta > 0 && apexDelta < durationS) {
       const apexAltitudeM =
-        startAltitudeM + (startDescentSpeedMs * startDescentSpeedMs) / (2 * accelDown);
-      if (apexAltitudeM > maxAltitudeM) {
-        maxAltitudeM = apexAltitudeM;
+        start.altitudeM + (start.descentSpeedMs * start.descentSpeedMs) / (2 * accelDown);
+      if (apexAltitudeM > peak.altitudeM) {
+        peak = {
+          timeS: roundTime(start.timeS + apexDelta),
+          altitudeM: apexAltitudeM,
+          descentSpeedMs: 0,
+          fuelKg: Math.max(0, start.fuelKg - burnRateKgPerS * apexDelta),
+        };
       }
     }
   }
-  return maxAltitudeM;
+  return peak;
 }
 
 function integrateConstantThrustSubStep(
@@ -131,37 +136,43 @@ function integrateConstantThrustSubStep(
   );
   if (touchdownDelta !== null) {
     const rawTouchdownSpeed = snapshot.descentSpeedMs + accelDown * touchdownDelta;
-    return {
+    const endSnapshot: KinematicsSnapshot = {
       timeS: roundTime(snapshot.timeS + touchdownDelta),
       altitudeM: 0,
       descentSpeedMs: Math.abs(rawTouchdownSpeed) < 1e-9 ? 0 : rawTouchdownSpeed,
       fuelKg: Math.max(0, snapshot.fuelKg - burnRateKgPerS * touchdownDelta),
+    };
+    return {
+      ...endSnapshot,
       landed: true,
-      maxAltitudeM: computeSubStepMaxAltitudeM(
-        snapshot.altitudeM,
-        snapshot.descentSpeedMs,
+      peakSnapshot: computeSubStepPeakSnapshot(
+        snapshot,
+        endSnapshot,
         accelDown,
+        burnRateKgPerS,
         touchdownDelta,
-        0,
       ),
     };
   }
 
   const endAltitudeM =
     snapshot.altitudeM - snapshot.descentSpeedMs * subDt - 0.5 * accelDown * subDt * subDt;
-
-  return {
+  const endSnapshot: KinematicsSnapshot = {
     timeS: roundTime(snapshot.timeS + subDt),
     altitudeM: endAltitudeM,
     descentSpeedMs: snapshot.descentSpeedMs + accelDown * subDt,
     fuelKg: Math.max(0, snapshot.fuelKg - burnRateKgPerS * subDt),
+  };
+
+  return {
+    ...endSnapshot,
     landed: false,
-    maxAltitudeM: computeSubStepMaxAltitudeM(
-      snapshot.altitudeM,
-      snapshot.descentSpeedMs,
+    peakSnapshot: computeSubStepPeakSnapshot(
+      snapshot,
+      endSnapshot,
       accelDown,
+      burnRateKgPerS,
       subDt,
-      endAltitudeM,
     ),
   };
 }
@@ -271,7 +282,10 @@ export function stepFlight(
         );
         subResult = {
           ...coastPart,
-          maxAltitudeM: Math.max(poweredPart.maxAltitudeM, coastPart.maxAltitudeM),
+          peakSnapshot:
+            coastPart.peakSnapshot.altitudeM >= poweredPart.peakSnapshot.altitudeM
+              ? coastPart.peakSnapshot
+              : poweredPart.peakSnapshot,
         };
       } else {
         subResult = { ...poweredPart, fuelKg: 0 };
@@ -308,13 +322,13 @@ export function stepFlight(
   const nextTimeS = roundTime(nextStepCount * dt);
   const altitudeCeilingM = state.initialAltitudeM * ALTITUDE_CEILING_MULTIPLIER;
 
-  if (subResult.maxAltitudeM > altitudeCeilingM) {
+  if (subResult.peakSnapshot.altitudeM > altitudeCeilingM) {
     return {
-      timeS: nextTimeS,
+      timeS: subResult.peakSnapshot.timeS,
       stepCount: nextStepCount,
-      altitudeM: subResult.maxAltitudeM,
-      descentSpeedMs: subResult.descentSpeedMs,
-      fuelKg: subResult.fuelKg,
+      altitudeM: subResult.peakSnapshot.altitudeM,
+      descentSpeedMs: subResult.peakSnapshot.descentSpeedMs,
+      fuelKg: subResult.peakSnapshot.fuelKg,
       throttlePercent: 0,
       actualThrustN: 0,
       initialAltitudeM: state.initialAltitudeM,

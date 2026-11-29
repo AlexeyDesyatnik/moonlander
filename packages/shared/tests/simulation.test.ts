@@ -201,6 +201,8 @@ describe('Seam 1: Simulation core (Cadets)', () => {
       reason: 'altitude_ceiling',
     });
     expect(coastResult.altitudeM).toBeGreaterThan(200);
+    expect(coastResult.descentSpeedMs).toBe(0);
+    expect(coastResult.timeS).toBeCloseTo(0.1 / 1.62, 4);
     expect(coastResult.actualThrustN).toBe(0);
     expect(coastResult.throttlePercent).toBe(0);
 
@@ -223,6 +225,9 @@ describe('Seam 1: Simulation core (Cadets)', () => {
       reason: 'altitude_ceiling',
     });
     expect(splitStepResult.altitudeM).toBeGreaterThan(200);
+    expect(splitStepResult.descentSpeedMs).toBe(0);
+    expect(splitStepResult.timeS).toBeGreaterThan(0.01);
+    expect(splitStepResult.timeS).toBeLessThan(0.1);
     expect(splitStepResult.actualThrustN).toBe(0);
     expect(splitStepResult.throttlePercent).toBe(0);
   });

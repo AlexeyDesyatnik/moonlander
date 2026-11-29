@@ -150,4 +150,46 @@ describe('draftStorage', () => {
     expect(loadAutopilotDraft('cadets', teamB).program).toEqual(teamBServerProgram);
     expect(loadAutopilotDraft('cadets', teamA).program).toEqual(teamAProgram);
   });
+
+  it('preserves pendingSync drafts when clearing with preservePendingSync: true', () => {
+    const teamScope: DraftScope = { kind: 'team', sessionCode: 'ABC123', teamId: 10 };
+    const unsyncedProgram = makeProgram(91);
+    const syncedProgram = makeProgram(44);
+
+    saveAutopilotDraft('cadets', unsyncedProgram, { blocks: { unsynced: true } }, teamScope);
+    const synced = saveAutopilotDraft(
+      'engineers',
+      syncedProgram,
+      { blocks: { synced: true } },
+      teamScope,
+    );
+    markAutopilotDraftSynced('engineers', teamScope, synced.localRevision);
+
+    clearAutopilotDrafts(teamScope, { preservePendingSync: true });
+
+    const cadetsAfter = loadAutopilotDraft('cadets', teamScope);
+    expect(cadetsAfter.isPersisted).toBe(true);
+    expect(cadetsAfter.pendingSync).toBe(true);
+    expect(cadetsAfter.program).toEqual(unsyncedProgram);
+
+    const engineersAfter = loadAutopilotDraft('engineers', teamScope);
+    expect(engineersAfter.isPersisted).toBe(false);
+  });
+
+  it('does not clear pendingSync when markAutopilotDraftSynced receives an older revision', () => {
+    const teamScope: DraftScope = { kind: 'team', sessionCode: 'ABC123', teamId: 10 };
+    const draftX = saveAutopilotDraft('cadets', makeProgram(10), { blocks: { v: 'X' } }, teamScope);
+    const draftY = saveAutopilotDraft('cadets', makeProgram(20), { blocks: { v: 'Y' } }, teamScope);
+
+    // Tab A confirms X after Tab B already wrote Y to shared localStorage.
+    markAutopilotDraftSynced('cadets', teamScope, draftX.localRevision);
+
+    const afterStaleAck = loadAutopilotDraft('cadets', teamScope);
+    expect(afterStaleAck.program).toEqual(makeProgram(20));
+    expect(afterStaleAck.pendingSync).toBe(true);
+
+    // Confirming Y clears pendingSync as expected.
+    markAutopilotDraftSynced('cadets', teamScope, draftY.localRevision);
+    expect(loadAutopilotDraft('cadets', teamScope).pendingSync).toBe(false);
+  });
 });

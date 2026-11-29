@@ -47,12 +47,25 @@ describe('Seam: Failed Test Series replay playback pacing', () => {
     expect(clock.accumulatorMs).toBe(0);
   });
 
+  it('maintains x10 pacing even with long 200 ms frames (5 fps)', () => {
+    const totalSamples = 250;
+    let clock: ReplayClockState = createInitialReplayClock(0, true);
+
+    for (let frame = 0; frame < 5; frame++) {
+      clock = advanceReplayClock(clock, 200, 10, totalSamples);
+    }
+
+    // 5 * 200 ms = 1000 ms real time * 10x = 100 samples
+    expect(clock.index).toBe(100);
+    expect(clock.playing).toBe(true);
+  });
+
   it('caps large background-tab frame deltas so replay does not jump instantaneously to the end', () => {
     const totalSamples = 200;
     const clock = advanceReplayClock(createInitialReplayClock(0, true), 5_000, 10, totalSamples);
 
-    // 100 ms max frame delta * x10 = 1000 ms model time = 10 samples
-    expect(clock.index).toBe(10);
+    // 500 ms max frame delta * x10 = 5000 ms model time = 50 samples
+    expect(clock.index).toBe(50);
     expect(clock.playing).toBe(true);
   });
 });

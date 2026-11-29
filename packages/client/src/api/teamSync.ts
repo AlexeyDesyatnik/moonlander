@@ -7,6 +7,7 @@ import type {
 } from '@moonlander/shared';
 import {
   hydrateAutopilotDrafts,
+  loadAutopilotDraft,
   markAutopilotDraftSynced,
   type DraftScope,
 } from '../autopilot/draftStorage.js';
@@ -15,8 +16,13 @@ import { ApiError, putTeamDraft, putTeamProgress } from './lessonApi.js';
 export type SyncStatus = 'saved' | 'saving' | 'offline' | 'draft_too_large';
 
 export interface TeamSyncCallbacks {
-  readonly onDraftSynced?: (league: League) => void;
+  readonly onDraftSynced?: (league: League, localRevision?: string) => void;
   readonly onOversizedLeaguesChange?: (leagues: readonly League[]) => void;
+}
+
+interface PendingDraftEntry {
+  readonly update: TeamDraftUpdate;
+  readonly localRevision?: string;
 }
 
 const DEBOUNCE_MS = 600;
@@ -28,7 +34,7 @@ const RETRY_MS = 3000;
  */
 export class TeamSyncClient {
   private pendingProgress: TeamProgressUpdate | null = null;
-  private readonly pendingDrafts = new Map<League, TeamDraftUpdate>();
+  private readonly pendingDrafts = new Map<League, PendingDraftEntry>();
   private readonly oversizedDraftLeagues = new Set<League>();
   private lastSentProgressJson: string;
   private inFlightProgressJson: string | null = null;
@@ -59,8 +65,8 @@ export class TeamSyncClient {
     this.schedule(DEBOUNCE_MS);
   }
 
-  queueDraft(league: League, update: TeamDraftUpdate): void {
-    this.pendingDrafts.set(league, update);
+  queueDraft(league: League, update: TeamDraftUpdate, localRevision?: string): void {
+    this.pendingDrafts.set(league, { update, localRevision });
     this.schedule(DEBOUNCE_MS);
   }
 
@@ -146,15 +152,15 @@ export class TeamSyncClient {
         this.inFlightProgressJson = null;
         unsentProgress = null;
       }
-      for (const [league, draft] of drafts) {
+      for (const [league, entry] of drafts) {
         try {
-          await putTeamDraft(this.token, league, draft, keepalive);
+          await putTeamDraft(this.token, league, entry.update, keepalive);
           drafts.delete(league);
           if (this.oversizedDraftLeagues.delete(league)) {
             this.callbacks?.onOversizedLeaguesChange?.([...this.oversizedDraftLeagues]);
           }
           if (!this.pendingDrafts.has(league)) {
-            this.callbacks?.onDraftSynced?.(league);
+            this.callbacks?.onDraftSynced?.(league, entry.localRevision);
           }
         } catch (draftError) {
           if (draftError instanceof ApiError && draftError.status === 413) {
@@ -224,12 +230,15 @@ export function initializeTeamSyncSession(
   };
   const unsyncedDrafts = hydrateAutopilotDrafts(payload.state.drafts, scope);
   const sync = new TeamSyncClient(payload.token, payload.state, onStatus, onUnauthorized, {
-    onDraftSynced: (league) => markAutopilotDraftSynced(league, scope),
+    onDraftSynced: (league, localRevision) =>
+      markAutopilotDraftSynced(league, scope, localRevision),
     onOversizedLeaguesChange,
   });
   const unsyncedEntries = Object.entries(unsyncedDrafts) as Array<[League, TeamDraftUpdate]>;
   for (const [league, draft] of unsyncedEntries) {
-    sync.queueDraft(league, draft);
+    const stored = loadAutopilotDraft(league, scope);
+    const expectedRevision = stored.localRevision ?? (stored.updatedAtIso || undefined);
+    sync.queueDraft(league, draft, expectedRevision);
   }
   return {
     scope,

@@ -69,7 +69,10 @@ if ! docker compose up -d --no-build --wait --wait-timeout 90; then
 fi
 
 echo "==> Reloading Caddy configuration..."
-docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
+if ! docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile; then
+  echo "ERROR: Failed to reload Caddy configuration." >&2
+  exit 1
+fi
 
 echo "==> Verifying /api/health..."
 HEALTH_RESPONSE="$(docker compose exec -T app node -e '

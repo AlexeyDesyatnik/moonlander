@@ -178,12 +178,24 @@ export function TeacherPage() {
     if (!token) {
       return;
     }
-    void refresh();
-    const timer = window.setInterval(() => {
-      void refresh();
-    }, TEACHER_POLL_MS);
+    let disposed = false;
+    let timer: number | null = null;
+
+    const poll = async () => {
+      await refresh();
+      if (!disposed) {
+        timer = window.setTimeout(() => {
+          void poll();
+        }, TEACHER_POLL_MS);
+      }
+    };
+    void poll();
+
     return () => {
-      window.clearInterval(timer);
+      disposed = true;
+      if (timer !== null) {
+        window.clearTimeout(timer);
+      }
       listGuard.cancel();
       detailGuard.cancel();
     };
@@ -215,6 +227,10 @@ export function TeacherPage() {
     try {
       const created = await createLessonSession(token, title);
       setTitle('');
+      listGuard.cancel();
+      detailGuard.cancel();
+      setSessionDetail(null);
+      setSessionLeaderboard(null);
       selectSessionId(created.id);
       await refresh(created.id);
     } catch (err) {
@@ -242,6 +258,11 @@ export function TeacherPage() {
       return;
     }
     listGuard.cancel();
+    detailGuard.cancel();
+    if (session.id !== selectedSessionIdRef.current) {
+      setSessionDetail(null);
+      setSessionLeaderboard(null);
+    }
     selectSessionId(session.id);
     setEditingTeamId(null);
     setError(null);
@@ -464,7 +485,7 @@ export function TeacherPage() {
               </div>
             )}
 
-            {sessionDetail && (
+            {sessionDetail && sessionDetail.session.id === selectedSessionId && (
               <section className="teacher-detail-section" aria-label="Мониторинг команд класса">
                 <div className="teacher-detail-header">
                   <div>
@@ -644,7 +665,8 @@ export function TeacherPage() {
                   </div>
                 )}
 
-                {sessionLeaderboard && (
+                {sessionLeaderboard &&
+                  sessionLeaderboard.session.code === sessionDetail.session.code && (
                   <div className="teacher-lb-preview">
                     <div className="teacher-detail-header">
                       <h3>Публичный лидерборд урока (предпросмотр)</h3>

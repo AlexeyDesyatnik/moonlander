@@ -1,7 +1,7 @@
 import { SIMULATION_DT_S } from '@moonlander/shared';
 
 export const REPLAY_SAMPLE_INTERVAL_MS = SIMULATION_DT_S * 1000;
-const MAX_FRAME_DELTA_MS = 100;
+const MAX_FRAME_DELTA_MS = 500;
 const ACCUMULATOR_EPSILON_MS = 1e-9;
 
 export interface ReplayClockState {

@@ -213,30 +213,30 @@ describe('TeamSyncClient', () => {
       return callCount === 1 ? firstReq.promise : secondReq.promise;
     }) as typeof fetch;
 
-    const syncedLeagues: string[] = [];
+    const syncedCalls: Array<{ league: string; revision?: string }> = [];
     const client = new TeamSyncClient(
       'token-1',
       makeInitialState(),
       () => undefined,
       () => undefined,
-      { onDraftSynced: (league) => syncedLeagues.push(league) },
+      { onDraftSynced: (league, revision) => syncedCalls.push({ league, revision }) },
     );
 
-    client.queueDraft('cadets', { program: makeProgram(1), blocklyState: { v: 1 } });
+    client.queueDraft('cadets', { program: makeProgram(1), blocklyState: { v: 1 } }, 'rev-1');
     await vi.advanceTimersByTimeAsync(600);
 
     // Queue newer edit for the same league while v1 is in flight.
-    client.queueDraft('cadets', { program: makeProgram(2), blocklyState: { v: 2 } });
+    client.queueDraft('cadets', { program: makeProgram(2), blocklyState: { v: 2 } }, 'rev-2');
 
     firstReq.resolve(jsonResponse({ updatedAtIso: '2026-11-29T10:00:00.000Z' }));
     await vi.advanceTimersByTimeAsync(0);
-    expect(syncedLeagues).toEqual([]);
+    expect(syncedCalls).toEqual([]);
 
     // Now let v2 send and succeed.
     await vi.advanceTimersByTimeAsync(600);
     secondReq.resolve(jsonResponse({ updatedAtIso: '2026-11-29T10:00:01.000Z' }));
     await vi.advanceTimersByTimeAsync(0);
-    expect(syncedLeagues).toEqual(['cadets']);
+    expect(syncedCalls).toEqual([{ league: 'cadets', revision: 'rev-2' }]);
     client.dispose();
   });
 });
