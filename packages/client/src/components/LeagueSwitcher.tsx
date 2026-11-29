@@ -21,7 +21,9 @@ export function LeagueSelectionCards({ selectedLeague, onSelectLeague }: LeagueS
           >
             <div className="league-card-header">
               <span className="league-card-title">{descriptor.name}</span>
-              <span className="badge badge--cyan">≤ {descriptor.softLandingMaxSpeedMs} м/с</span>
+              <span className="league-card-limit tabular-nums">
+                v<sub>max</sub> ≤ {descriptor.softLandingMaxSpeedMs} м/с
+              </span>
             </div>
             <div className="league-card-tagline">{descriptor.physicsTagline}</div>
             <p className="league-card-desc">{descriptor.description}</p>

@@ -175,27 +175,26 @@ export function AutopilotStagePage({
   const savePill = formatDraftSavePill(draftSaveStatus, leagueName, lastSavedAt);
   const nodesOverLimit = extraction.stats.nodeCount > AUTOPILOT_MAX_NODES;
   const depthOverLimit = extraction.stats.maxDepth > AUTOPILOT_MAX_DEPTH;
+  const startMassKg = craft.dryMassKg + craft.initialFuelKg;
 
   return (
     <div className="flight-shell autopilot-shell">
-      <header className="topbar">
+      <header className="topbar topbar--autopilot">
         <div className="topbar-left">
           <span className="topbar-title">Moonlander</span>
-          <span className="badge badge--cyan">{modeLabel}</span>
+          <span className="topbar-mode-tag">{modeLabel}</span>
           <LeagueTopbarSwitch selectedLeague={craft.league} onSelectLeague={onSelectLeague} />
-          <span className="badge badge--green">Бортовой отклик: 0.0 с</span>
         </div>
         <MissionStageBar progression={progression} onSelectStage={onSelectStage} />
         <div className="topbar-actions">
           {bestResult && (
             <span
-              className={`best-result-pill ${
+              className={`best-result-pill tabular-nums ${
                 bestResult.victoryRank === 'return_to_earth' ? 'best-result-pill--return' : ''
               }`}
-              title="Ваш лучший сохранённый результат в текущей лиге"
+              title={`Ваш лучший сохранённый результат: ${VICTORY_RANK_LABELS[bestResult.victoryRank]}`}
             >
-              Зачёт: {VICTORY_RANK_LABELS[bestResult.victoryRank]} · КПД{' '}
-              {bestResult.efficiencyPercent.toFixed(1)}%
+              {VICTORY_RANK_LABELS[bestResult.victoryRank]} · {bestResult.efficiencyPercent.toFixed(1)}%
             </span>
           )}
           <button
@@ -205,7 +204,7 @@ export function AutopilotStagePage({
             disabled={!extraction.valid || isSubmitting}
             title="Проверить автопилот на 5 скрытых сценариях испытательной серии"
           >
-            {isSubmitting ? 'Проверяем 5 спусков…' : 'Сдать в зачёт'}
+            {isSubmitting ? 'Проверяем…' : 'Сдать в зачёт'}
           </button>
           <button
             type="button"
@@ -213,7 +212,7 @@ export function AutopilotStagePage({
             onClick={() => setShowPassport((prev) => !prev)}
             aria-expanded={showPassport}
           >
-            {showPassport ? 'Скрыть паспорт' : 'Паспорт аппарата'}
+            {showPassport ? 'Скрыть паспорт' : 'Паспорт'}
           </button>
           <button
             type="button"
@@ -275,6 +274,25 @@ export function AutopilotStagePage({
                 Очистить
               </button>
             </div>
+          </div>
+
+          <div className="craft-constants-bar tabular-nums" aria-label="Ключевые константы аппарата">
+            <span className="craft-constants-label">Константы</span>
+            <span>
+              m<sub>0</sub> = <strong>{startMassKg.toFixed(0)}</strong> кг
+            </span>
+            <span>
+              F<sub>max</sub> = <strong>{craft.maxThrustN.toFixed(0)}</strong> Н
+            </span>
+            <span>
+              g = <strong>{craft.gravityMs2.toFixed(2)}</strong> м/с²
+            </span>
+            <span>
+              v<sub>max</sub> ≤ <strong>{craft.softLandingMaxSpeedMs.toFixed(1)}</strong> м/с
+            </span>
+            <span>
+              m<sub>рез</sub> = <strong>{craft.returnReserveFuelKg.toFixed(0)}</strong> кг
+            </span>
           </div>
 
           <div className="formula-cheatsheet" aria-label="Справка по блоку формулы">

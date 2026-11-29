@@ -154,6 +154,18 @@ export function ProvingGroundPanel({
     setRandomSeed(createRandomSeed());
   }, []);
 
+  // Keyboard shortcut: Ctrl+Enter / Cmd+Enter launches or restarts Proving Ground
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+        event.preventDefault();
+        handleLaunch();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleLaunch]);
+
   // Fixed-step animation loop with variable playback speed (x1, x5, x10)
   useEffect(() => {
     let rafId = 0;
@@ -294,6 +306,7 @@ export function ProvingGroundPanel({
               className="btn btn--primary btn--small"
               onClick={handleLaunch}
               disabled={!programValid}
+              title="Запустить автопилот в полигоне (Ctrl+Enter)"
             >
               {runStatus === 'idle' ? '▶ Запустить' : '↺ Заново'}
             </button>
@@ -323,20 +336,6 @@ export function ProvingGroundPanel({
           </div>
         </div>
 
-        {programChangedSinceLaunch && (
-          <div className="pg-stale-banner" role="status">
-            <span>Программа изменена в конструкторе.</span>
-            <button
-              type="button"
-              className="btn btn--cyan btn--small"
-              onClick={handleLaunch}
-              disabled={!programValid}
-            >
-              Запустить обновлённый автопилот
-            </button>
-          </div>
-        )}
-
         {runtimeWarnings.length > 0 && (
           <div className="pg-warning-banner" role="alert">
             {runtimeWarnings.map((warning) => (
@@ -353,7 +352,21 @@ export function ProvingGroundPanel({
 
             {runStatus === 'idle' && (
               <div className="pg-ready-pill">
-                Готов к запуску · нажмите «▶ Запустить»
+                Готов к запуску · нажмите «▶ Запустить» или Ctrl+Enter
+              </div>
+            )}
+
+            {programChangedSinceLaunch && (
+              <div className="pg-stale-banner pg-stale-banner--overlay" role="status">
+                <span>Программа изменена.</span>
+                <button
+                  type="button"
+                  className="btn btn--cyan btn--small"
+                  onClick={handleLaunch}
+                  disabled={!programValid}
+                >
+                  Перезапустить
+                </button>
               </div>
             )}
 
@@ -446,7 +459,7 @@ export function ProvingGroundPanel({
             </div>
 
             <div className="metric-card">
-              <div className="metric-label">Топливо m_fuel</div>
+              <div className="metric-label">Топливо</div>
               <div className="metric-value">{flightState.fuelKg.toFixed(1)} кг</div>
               <div className="fuel-bar-track" aria-hidden="true">
                 <div

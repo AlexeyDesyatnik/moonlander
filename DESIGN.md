@@ -35,20 +35,12 @@ Any agent editing UI files **MUST NOT**:
 
 ## 3. Design Tokens (Copy-Paste Target)
 
-### 3.1 Fonts (`packages/client/index.html`)
+### 3.1 Fonts & ЕСПД Network Autonomy (`packages/client/index.html`)
 
-Add inside `<head>` of `packages/client/index.html`:
+**CRITICAL CONSTRAINT (`e2e/moonlander.spec.ts`):** Moonlander runs in Russian school networks (ЕСПД) and has an automated E2E guard (`guard.assertAutonomy()`) enforcing **zero external network requests**.
 
-```html
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link
-  href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
-  rel="stylesheet"
-/>
-```
-
-*(System fallbacks remain in `--font-sans` / `--font-mono` so offline/restricted school networks still degrade cleanly.)*
+- **NEVER** add `<link href="https://fonts.googleapis.com/...">` or any external CDN asset to `index.html`.
+- Use local/system stacks (`'IBM Plex Sans'`, `'IBM Plex Mono'`, `'JetBrains Mono'`, `'Cascadia Code'`, `'Segoe UI'`, `system-ui`, `ui-monospace`) or self-host `.woff2` files locally in `packages/client/public/fonts/` with `@font-face`.
 
 ### 3.2 CSS Custom Properties (`packages/client/src/styles.css`)
 
@@ -197,7 +189,7 @@ Unify `.team-entry-tab`, `.pg-segmented`, `.lb-league-tab`, `.projector-league-t
 
 Execute **one phase per commit**. After every phase, run:
 ```bash
-npm run typecheck && npm test && npm run build
+npm run build && npm run typecheck && npm test
 ```
 When visually testing with `npm start`, always restart the server after rebuilding (see [AGENTS.md](AGENTS.md)). Verify every screen in browser DevTools at **`1280×720`**.
 
@@ -241,7 +233,7 @@ When visually testing with `npm start`, always restart the server after rebuildi
 - **Tasks:**
   1. Fix dead class bug in `TestSeriesResultModal.tsx:228`: `metric-value--good` → `metric-value--ok`.
   2. Add `Escape` key dismissal, backdrop click dismissal, and focus return/trap to `TestSeriesResultModal.tsx`.
-  3. Add inline 2-step confirmation (`Очистить` → `Точно очистить? [Да] [Отмена]`) on `Очистить` and `Базовый шаблон` in `AutopilotStagePage.tsx`, and on `Завершить урок` in `TeacherPage.tsx`.
+  3. Add inline 2-step confirmation (`Очистить` → `Точно очистить? [Да] [Отмена]`) on `Очистить` and `Базовый шаблон` in `AutopilotStagePage.tsx`, and on `Завершить урок` in `TeacherPage.tsx`. *(Note: update `e2e/helpers.ts:163` when adding confirmation to `Очистить` so E2E tests confirm the second click.)*
   4. Add a one-click `Скопировать код` button next to the 6-char session code in `TeacherPage.tsx`.
   5. Add `role="img"` to all 4 `<canvas>` elements (`LanderCanvas`, `ReturnToEarthCanvas`, `EarthMoonLink`, `TelemetryCharts`).
 - **Done when:** No single accidental click can wipe a team's draft or end a live lesson; `Esc` closes the result modal; KPI metric renders green.

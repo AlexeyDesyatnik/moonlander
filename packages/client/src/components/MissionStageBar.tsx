@@ -82,7 +82,7 @@ export function MissionStageBar({
                 onClick={() => onSelectStage(stage.id)}
               >
                 <span className="stage-pill-index">
-                  {unlocked ? (completed ? '✓' : stage.index) : '🔒'}
+                  {unlocked ? (completed ? '✓' : stage.index) : stage.index}
                 </span>
                 <span className="stage-pill-label">{stage.label}</span>
               </button>
