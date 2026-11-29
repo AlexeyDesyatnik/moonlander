@@ -1,11 +1,14 @@
 import {
   LEAGUES,
   LEAGUE_DESCRIPTORS,
+  MISSION_STAGE_LABELS,
   VICTORY_RANK_LABELS,
   formatElapsedDuration,
+  type InProgressLeaderboardEntry,
   type LeaderboardEntry,
   type League,
   type LeagueLeaderboards,
+  type MissionStage,
 } from '@moonlander/shared';
 
 interface LeagueCountTabsProps {
@@ -145,5 +148,103 @@ export function LeaderboardTable({
         </tbody>
       </table>
     </div>
+  );
+}
+
+const STAGE_BADGE_CLASS: Readonly<Record<MissionStage, string>> = {
+  autopilot: 'badge--cyan',
+  earth_control: 'badge--amber',
+  trainer: '',
+};
+
+interface InProgressLeaderboardTableProps {
+  readonly entries: readonly InProgressLeaderboardEntry[];
+  readonly showSessionColumn?: boolean;
+  readonly highlightTeamId?: number;
+  readonly variant?: 'default' | 'projector';
+}
+
+export function InProgressLeaderboardTable({
+  entries,
+  showSessionColumn = false,
+  highlightTeamId,
+  variant = 'default',
+}: InProgressLeaderboardTableProps) {
+  if (entries.length === 0) {
+    return null;
+  }
+
+  return (
+    <section
+      className={`lb-in-progress ${variant === 'projector' ? 'lb-in-progress--projector' : ''}`}
+      aria-label="Команды в процессе прохождения"
+    >
+      <div className="lb-in-progress-header">
+        <h2 className="lb-in-progress-title">
+          В процессе <span className="badge">{entries.length}</span>
+        </h2>
+        <p className="lb-criteria-note">
+          Все команды, которые ещё не сдали испытательную серию автопилота (сортировка: Автопилот →
+          Управление с Земли → Тренажёр).
+        </p>
+      </div>
+
+      <div className="ts-table-wrap">
+        <table
+          className={`session-table leaderboard-table leaderboard-table--in-progress ${
+            variant === 'projector' ? 'leaderboard-table--projector' : ''
+          }`}
+        >
+          <thead>
+            <tr>
+              <th>Место</th>
+              <th>Команда</th>
+              {showSessionColumn && <th>Сессия урока</th>}
+              <th>Текущий этап</th>
+              <th>КПД посадки</th>
+              <th>Расход / Остаток</th>
+              <th>Время от входа</th>
+            </tr>
+          </thead>
+          <tbody>
+            {entries.map((entry) => {
+              const isHighlighted =
+                highlightTeamId !== undefined && entry.teamId === highlightTeamId;
+              return (
+                <tr
+                  key={`in-progress-${entry.teamId}`}
+                  className={isHighlighted ? 'leaderboard-row--self' : undefined}
+                >
+                  <td>
+                    <span className="place-badge place-badge--muted">—</span>
+                  </td>
+                  <td className="lb-team-name">
+                    {entry.teamName}
+                    {isHighlighted && <span className="badge badge--cyan lb-self-tag">Вы</span>}
+                  </td>
+                  {showSessionColumn && (
+                    <td className="lb-session-cell">
+                      <span>{entry.sessionTitle}</span>{' '}
+                      <code className="lb-session-code">{entry.sessionCode}</code>
+                    </td>
+                  )}
+                  <td className="lb-stage-cell">
+                    <span className={`badge ${STAGE_BADGE_CLASS[entry.currentStage]}`}>
+                      {MISSION_STAGE_LABELS[entry.currentStage]}
+                    </span>
+                    <span className="lb-in-progress-league">
+                      {LEAGUE_DESCRIPTORS[entry.selectedLeague].name}
+                    </span>
+                  </td>
+                  <td className="lb-mono lb-muted">—</td>
+                  <td className="lb-mono lb-muted">—</td>
+                  <td className="lb-mono lb-muted">—</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }

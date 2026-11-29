@@ -91,18 +91,30 @@ export interface LeaderboardEntry {
   readonly submittedAtIso: string;
 }
 
+export interface InProgressLeaderboardEntry {
+  readonly teamId: number;
+  readonly teamName: string;
+  readonly sessionCode: string;
+  readonly sessionTitle: string;
+  readonly selectedLeague: League;
+  readonly currentStage: MissionStage;
+  readonly createdAtIso: string;
+}
+
 export type LeagueLeaderboards = Readonly<Record<League, readonly LeaderboardEntry[]>>;
 
 export interface SessionLeaderboardResponse {
   readonly session: LessonSessionSummary;
   readonly generatedAtIso: string;
   readonly leagues: LeagueLeaderboards;
+  readonly inProgress: readonly InProgressLeaderboardEntry[];
 }
 
 export interface WeekLeaderboardResponse {
   readonly generatedAtIso: string;
   readonly sessionCount: number;
   readonly leagues: LeagueLeaderboards;
+  readonly inProgress: readonly InProgressLeaderboardEntry[];
 }
 
 export interface TeacherLastSubmission {

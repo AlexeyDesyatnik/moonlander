@@ -16,6 +16,7 @@ import {
   validateAutopilotProgram,
   type AutopilotProgram,
   type CraftConfig,
+  type InProgressLeaderboardEntry,
   type LeaderboardEntry,
   type League,
   type LeagueLeaderboards,
@@ -59,6 +60,11 @@ const CRAFT_GENERATION_ATTEMPTS = 50;
 const MAX_FAILED_PIN_ATTEMPTS = 5;
 const PIN_LOCKOUT_MS = 60 * 1000;
 const STAGES: readonly MissionStage[] = ['trainer', 'earth_control', 'autopilot'];
+const STAGE_PROGRESS_RANK: Readonly<Record<MissionStage, number>> = {
+  autopilot: 2,
+  earth_control: 1,
+  trainer: 0,
+};
 const MAX_COUNTER = 1_000_000;
 const MAX_BLOCKLY_STATE_BYTES = 512 * 1024;
 
@@ -632,6 +638,7 @@ export class LessonStore {
       session,
       generatedAtIso: new Date(this.now()).toISOString(),
       leagues: this.queryLeaderboards(sessionRow.id),
+      inProgress: this.queryInProgressTeams(sessionRow.id),
     };
   }
 
@@ -643,6 +650,7 @@ export class LessonStore {
       generatedAtIso: new Date(this.now()).toISOString(),
       sessionCount: countRow.cnt,
       leagues: this.queryLeaderboards(),
+      inProgress: this.queryInProgressTeams(),
     };
   }
 
@@ -735,6 +743,74 @@ export class LessonStore {
       }));
     }
     return result;
+  }
+
+  private queryInProgressTeams(sessionId?: number): InProgressLeaderboardEntry[] {
+    interface InProgressRow {
+      team_id: number;
+      team_name: string;
+      session_code: string;
+      session_title: string;
+      selected_league: string;
+      progression_json: string;
+      created_at: string;
+    }
+
+    const baseQuery = `
+      SELECT t.id AS team_id,
+             t.name AS team_name,
+             s.code AS session_code,
+             s.title AS session_title,
+             t.selected_league,
+             t.progression_json,
+             t.created_at
+      FROM teams t
+      JOIN lesson_sessions s ON s.id = t.session_id
+      WHERE t.hidden = 0
+        AND NOT EXISTS (
+          SELECT 1
+          FROM team_leagues tl
+          WHERE tl.team_id = t.id
+            AND tl.best_victory_rank IS NOT NULL
+            AND tl.best_efficiency_percent IS NOT NULL
+            AND tl.best_total_fuel_burned_kg IS NOT NULL
+            AND tl.best_avg_remaining_fuel_kg IS NOT NULL
+            AND tl.best_elapsed_time_s IS NOT NULL
+            AND tl.best_submitted_at IS NOT NULL
+        )
+        ${sessionId !== undefined ? 'AND t.session_id = ?' : ''}
+    `;
+
+    const rows = (
+      sessionId !== undefined
+        ? this.db.prepare(baseQuery).all(sessionId)
+        : this.db.prepare(baseQuery).all()
+    ) as unknown as InProgressRow[];
+
+    const entries: InProgressLeaderboardEntry[] = [];
+    for (const row of rows) {
+      const selectedLeague: League = isLeague(row.selected_league) ? row.selected_league : 'cadets';
+      const progression = JSON.parse(row.progression_json) as MissionProgression;
+      const currentStage: MissionStage = STAGES.includes(progression.currentStage)
+        ? progression.currentStage
+        : 'trainer';
+      entries.push({
+        teamId: row.team_id,
+        teamName: row.team_name,
+        sessionCode: row.session_code,
+        sessionTitle: row.session_title,
+        selectedLeague,
+        currentStage,
+        createdAtIso: row.created_at,
+      });
+    }
+
+    return entries.sort(
+      (a, b) =>
+        STAGE_PROGRESS_RANK[b.currentStage] - STAGE_PROGRESS_RANK[a.currentStage] ||
+        a.createdAtIso.localeCompare(b.createdAtIso) ||
+        a.teamId - b.teamId,
+    );
   }
 
   // ---- teacher monitoring & moderation -----------------------------------------------------

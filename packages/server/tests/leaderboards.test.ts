@@ -914,4 +914,145 @@ describe('Seam 2: leaderboards, projector screen, teacher monitoring, moderation
     expect(weekLines).toHaveLength(2);
     expect(weekLines[1]).toBe(sessionLines[1]);
   });
+
+  it('lists unranked participants in inProgress for session and week leaderboards sorted by stage progress while keeping CSV exports ranked-only', async () => {
+    const clock = { ms: Date.UTC(2026, 9, 22, 9, 0, 0) };
+    const app = await startApp(clock);
+    const teacherToken = await loginTeacher(app);
+
+    const sessionA = await createLessonSession(app, teacherToken, '8А урок');
+    const sessionB = await createLessonSession(app, teacherToken, '8Б урок');
+
+    const teamTrainerFirst = await joinTeam(app, sessionA.code, 'Новички-1');
+    clock.ms += 10_000;
+    const teamEarth = await joinTeam(app, sessionA.code, 'Радиоканал');
+    clock.ms += 10_000;
+    const teamAutopilot = await joinTeam(app, sessionA.code, 'Алгоритм');
+    clock.ms += 10_000;
+    const teamTrainerSecond = await joinTeam(app, sessionA.code, 'Новички-2');
+    clock.ms += 10_000;
+    const teamHidden = await joinTeam(app, sessionA.code, 'Скрытая команда');
+    clock.ms += 10_000;
+    const teamOtherSession = await joinTeam(app, sessionB.code, 'Соседний класс');
+
+    // Advance stages for teamEarth (earth_control) and teamAutopilot (autopilot, engineers league)
+    const earthUpdateRes = await app.inject({
+      method: 'PUT',
+      url: '/api/team/progress',
+      headers: { authorization: `Bearer ${teamEarth.token}` },
+      payload: {
+        selectedLeague: 'cadets',
+        progression: {
+          currentStage: 'earth_control',
+          unlockedStages: ['trainer', 'earth_control'],
+          trainerAttempts: 1,
+          trainerSoftLandings: 1,
+          trainerSkipped: false,
+          earthControlAttempts: 0,
+          earthControlSoftLandings: 0,
+        },
+      },
+    });
+    expect(earthUpdateRes.statusCode).toBe(204);
+
+    const autoUpdateRes = await app.inject({
+      method: 'PUT',
+      url: '/api/team/progress',
+      headers: { authorization: `Bearer ${teamAutopilot.token}` },
+      payload: {
+        selectedLeague: 'engineers',
+        progression: {
+          currentStage: 'autopilot',
+          unlockedStages: ['trainer', 'earth_control', 'autopilot'],
+          trainerAttempts: 1,
+          trainerSoftLandings: 1,
+          trainerSkipped: false,
+          earthControlAttempts: 1,
+          earthControlSoftLandings: 0,
+        },
+      },
+    });
+    expect(autoUpdateRes.statusCode).toBe(204);
+
+    // Hide teamHidden
+    const hideRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/teacher/teams/${teamHidden.team.id}`,
+      headers: { authorization: `Bearer ${teacherToken}` },
+      payload: { hidden: true },
+    });
+    expect(hideRes.statusCode).toBe(200);
+
+    // Session A leaderboard: ranked leagues empty, inProgress has 4 visible teams sorted autopilot -> earth_control -> trainer (createdAt ASC)
+    const sessionLbRes = await app.inject({
+      method: 'GET',
+      url: `/api/leaderboards/sessions/${sessionA.code}`,
+    });
+    expect(sessionLbRes.statusCode).toBe(200);
+    const sessionLb = sessionLbRes.json();
+    expect(sessionLb.leagues.cadets).toEqual([]);
+    expect(sessionLb.inProgress.map((e: { teamName: string }) => e.teamName)).toEqual([
+      'Алгоритм',
+      'Радиоканал',
+      'Новички-1',
+      'Новички-2',
+    ]);
+    expect(sessionLb.inProgress[0]).toMatchObject({
+      teamId: teamAutopilot.team.id,
+      selectedLeague: 'engineers',
+      currentStage: 'autopilot',
+      sessionCode: sessionA.code,
+    });
+    // Public payload must not leak PIN or token
+    expect(JSON.stringify(sessionLb.inProgress)).not.toContain(teamAutopilot.pin);
+    expect(JSON.stringify(sessionLb.inProgress)).not.toContain(teamAutopilot.token);
+
+    // Week leaderboard includes teams from both sessions, excludes hidden
+    const weekLbRes = await app.inject({ method: 'GET', url: '/api/leaderboards/week' });
+    expect(weekLbRes.statusCode).toBe(200);
+    const weekLb = weekLbRes.json();
+    expect(weekLb.inProgress.map((e: { teamName: string }) => e.teamName)).toEqual([
+      'Алгоритм',
+      'Радиоканал',
+      'Новички-1',
+      'Новички-2',
+      'Соседний класс',
+    ]);
+    expect(weekLb.inProgress.some((e: { teamId: number }) => e.teamId === teamOtherSession.team.id)).toBe(true);
+
+    // Once teamAutopilot passes Cadets test series, it leaves inProgress and enters leagues.cadets
+    clock.ms += 60_000;
+    const submitRes = await submitProgram(
+      app,
+      teamAutopilot.token,
+      'cadets',
+      makeCadetsHundredPercentProgram(),
+    );
+    expect(submitRes.result.passed).toBe(true);
+
+    const sessionLbAfter = (
+      await app.inject({ method: 'GET', url: `/api/leaderboards/sessions/${sessionA.code}` })
+    ).json();
+    expect(sessionLbAfter.leagues.cadets.map((e: { teamName: string }) => e.teamName)).toEqual([
+      'Алгоритм',
+    ]);
+    expect(sessionLbAfter.inProgress.map((e: { teamName: string }) => e.teamName)).toEqual([
+      'Радиоканал',
+      'Новички-1',
+      'Новички-2',
+    ]);
+
+    // CSV export stays ranked-only (does not include inProgress teams)
+    const sessionCsvRes = await app.inject({
+      method: 'GET',
+      url: `/api/teacher/sessions/${sessionA.id}/export.csv`,
+      headers: { authorization: `Bearer ${teacherToken}` },
+    });
+    expect(sessionCsvRes.statusCode).toBe(200);
+    const csvLines = sessionCsvRes.body.slice(1).trimEnd().split('\r\n');
+    expect(csvLines).toHaveLength(2); // header + 1 ranked team only
+    expect(csvLines[1]).toContain('Алгоритм');
+    expect(sessionCsvRes.body).not.toContain('Радиоканал');
+    expect(sessionCsvRes.body).not.toContain('Новички-1');
+  });
 });

@@ -15,7 +15,11 @@ import {
 import { isAbortError, LatestRequestGuard } from '../api/latestRequest.js';
 import { loadStoredTeamSession } from '../api/teamSessionStorage.js';
 import { formatClockTime } from '../utils/format.js';
-import { LeaderboardTable, LeagueCountTabs } from './LeaderboardTable.js';
+import {
+  InProgressLeaderboardTable,
+  LeaderboardTable,
+  LeagueCountTabs,
+} from './LeaderboardTable.js';
 
 type LeaderboardMode = 'week' | 'session';
 
@@ -179,6 +183,8 @@ export function LeaderboardPage() {
 
   const currentLeagues = mode === 'week' ? weekData?.leagues : sessionData?.leagues;
   const entries = currentLeagues ? currentLeagues[selectedLeague] : [];
+  const inProgressEntries =
+    mode === 'week' ? (weekData?.inProgress ?? []) : (sessionData?.inProgress ?? []);
   const updatedAtIso = mode === 'week' ? weekData?.generatedAtIso : sessionData?.generatedAtIso;
 
   return (
@@ -318,6 +324,12 @@ export function LeaderboardPage() {
               ? 'Введите 6-значный код сессии урока, чтобы увидеть живой рейтинг класса.'
               : undefined
           }
+        />
+
+        <InProgressLeaderboardTable
+          entries={inProgressEntries}
+          showSessionColumn={mode === 'week'}
+          highlightTeamId={myTeam?.id}
         />
 
         <p className="home-footer-link lb-footer-links">

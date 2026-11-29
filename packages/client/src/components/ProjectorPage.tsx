@@ -7,7 +7,7 @@ import {
 } from '@moonlander/shared';
 import { fetchSessionLeaderboard } from '../api/lessonApi.js';
 import { formatClockTime } from '../utils/format.js';
-import { LeaderboardTable } from './LeaderboardTable.js';
+import { InProgressLeaderboardTable, LeaderboardTable } from './LeaderboardTable.js';
 
 interface ProjectorPageProps {
   readonly sessionCode: string;
@@ -71,6 +71,7 @@ export function ProjectorPage({ sessionCode }: ProjectorPageProps) {
   }, []);
 
   const entries = data ? data.leagues[selectedLeague] : [];
+  const inProgressEntries = data ? data.inProgress : [];
 
   return (
     <main className="projector-shell">
@@ -161,6 +162,8 @@ export function ProjectorPage({ sessionCode }: ProjectorPageProps) {
           variant="projector"
           emptyMessage={`В лиге «${LEAGUE_DESCRIPTORS[selectedLeague].name}» пока нет сданных испытательных серий.`}
         />
+
+        <InProgressLeaderboardTable entries={inProgressEntries} variant="projector" />
       </section>
     </main>
   );
