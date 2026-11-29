@@ -14,9 +14,16 @@ import {
   type TeamTestSeriesSubmissionResponse,
 } from '@moonlander/shared';
 import {
+  formatDraftSavePill,
+  resolveDraftSaveStatus,
+  type DraftSaveStatus,
+} from '../autopilot/draftSaveStatus.js';
+import {
   createStarterScaffoldProgram,
+  FREE_FLIGHT_DRAFT_SCOPE,
   loadAutopilotDraft,
   saveAutopilotDraft,
+  type DraftScope,
 } from '../autopilot/draftStorage.js';
 import {
   programToBlocklyState,
@@ -39,6 +46,8 @@ interface AutopilotStagePageProps {
   readonly onExitToHome: () => void;
   readonly modeLabel?: string;
   readonly isFreeFlight?: boolean;
+  readonly draftScope?: DraftScope;
+  readonly syncWarning?: string | null;
   readonly sessionCode?: string;
   readonly bestResult?: TeamLeagueBestResult | null;
   readonly onSubmitTestSeries: (
@@ -66,12 +75,14 @@ export function AutopilotStagePage({
   onExitToHome,
   modeLabel = 'Свободный полёт',
   isFreeFlight = true,
+  draftScope = FREE_FLIGHT_DRAFT_SCOPE,
+  syncWarning = null,
   sessionCode,
   bestResult = null,
   onSubmitTestSeries,
   onDraftSaved,
 }: AutopilotStagePageProps) {
-  const [initialDraft] = useState(() => loadAutopilotDraft(craft.league));
+  const [initialDraft] = useState(() => loadAutopilotDraft(craft.league, draftScope));
   const [editorState, setEditorState] = useState<BlocklyWorkspaceState>(
     () => initialDraft.blocklyState,
   );
@@ -83,7 +94,9 @@ export function AutopilotStagePage({
     stats: { nodeCount: 0, maxDepth: 0 },
   }));
   const [programRevision, setProgramRevision] = useState<number>(0);
-  const [isDraftSaved, setIsDraftSaved] = useState<boolean>(() => initialDraft.isPersisted);
+  const [draftSaveStatus, setDraftSaveStatus] = useState<DraftSaveStatus>(() =>
+    initialDraft.isPersisted ? 'saved' : 'starter',
+  );
   const [lastSavedAt, setLastSavedAt] = useState<string>(() =>
     initialDraft.isPersisted ? formatClockTime(initialDraft.updatedAtIso) : '',
   );
@@ -94,6 +107,17 @@ export function AutopilotStagePage({
   const [submissionModal, setSubmissionModal] =
     useState<TeamTestSeriesSubmissionResponse | null>(null);
 
+  const persistDraft = useCallback(
+    (program: AutopilotProgram, blocklyState: BlocklyWorkspaceState) => {
+      const saved = saveAutopilotDraft(craft.league, program, blocklyState, draftScope);
+      onDraftSaved?.(craft.league, program, blocklyState);
+      setDraftSaveStatus(resolveDraftSaveStatus(saved.isPersisted));
+      setLastSavedAt(saved.isPersisted ? formatClockTime(saved.updatedAtIso) : '');
+      setProgramRevision((rev) => rev + 1);
+    },
+    [craft.league, draftScope, onDraftSaved],
+  );
+
   const handleWorkspaceChange = useCallback(
     (
       nextExtraction: WorkspaceExtractionResult,
@@ -102,28 +126,20 @@ export function AutopilotStagePage({
     ) => {
       setExtraction(nextExtraction);
       if (isUserEdit) {
-        const saved = saveAutopilotDraft(craft.league, nextExtraction.program, blocklyState);
-        onDraftSaved?.(craft.league, nextExtraction.program, blocklyState);
-        setIsDraftSaved(true);
-        setLastSavedAt(formatClockTime(saved.updatedAtIso));
-        setProgramRevision((rev) => rev + 1);
+        persistDraft(nextExtraction.program, blocklyState);
       }
     },
-    [craft.league, onDraftSaved],
+    [persistDraft],
   );
 
   const applyProgramTemplate = useCallback(
     (template: AutopilotProgram) => {
       const nextBlocklyState = programToBlocklyState(template);
-      const saved = saveAutopilotDraft(craft.league, template, nextBlocklyState);
-      onDraftSaved?.(craft.league, template, nextBlocklyState);
       setEditorState(nextBlocklyState);
       setEditorVersion((v) => v + 1);
-      setIsDraftSaved(true);
-      setLastSavedAt(formatClockTime(saved.updatedAtIso));
-      setProgramRevision((rev) => rev + 1);
+      persistDraft(template, nextBlocklyState);
     },
-    [craft.league, onDraftSaved],
+    [persistDraft],
   );
 
   const handleResetToStarter = useCallback(
@@ -155,6 +171,7 @@ export function AutopilotStagePage({
   }, [craft.league, extraction.program, extraction.valid, isSubmitting, onSubmitTestSeries]);
 
   const leagueName = LEAGUE_DESCRIPTORS[craft.league].name;
+  const savePill = formatDraftSavePill(draftSaveStatus, leagueName, lastSavedAt);
   const nodesOverLimit = extraction.stats.nodeCount > AUTOPILOT_MAX_NODES;
   const depthOverLimit = extraction.stats.maxDepth > AUTOPILOT_MAX_DEPTH;
 
@@ -230,10 +247,13 @@ export function AutopilotStagePage({
                 Узлов: {extraction.stats.nodeCount}/{AUTOPILOT_MAX_NODES} · Глубина:{' '}
                 {extraction.stats.maxDepth}/{AUTOPILOT_MAX_DEPTH}
               </span>
-              <span className="constructor-save-pill" role="status">
-                {isDraftSaved
-                  ? `Черновик «${leagueName}» сохранён${lastSavedAt ? ` · ${lastSavedAt}` : ''}`
-                  : `Стартовый шаблон · ${leagueName}`}
+              <span
+                className={`constructor-save-pill ${
+                  savePill.isError ? 'constructor-save-pill--error' : ''
+                }`}
+                role="status"
+              >
+                {savePill.text}
               </span>
             </div>
             <div className="constructor-actions">
@@ -267,8 +287,9 @@ export function AutopilotStagePage({
             </span>
           </div>
 
-          {(activeInputHint || extraction.errors.length > 0) && (
+          {(syncWarning || activeInputHint || extraction.errors.length > 0) && (
             <div className="constructor-errors" role="alert">
+              {syncWarning && <div>⚠ {syncWarning}</div>}
               {activeInputHint && <div>⚠ {activeInputHint}</div>}
               {extraction.errors.map((err, idx) => (
                 <div key={`${idx}-${err}`}>⚠ {err}</div>

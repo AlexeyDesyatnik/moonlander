@@ -5,8 +5,15 @@ import {
   type AutopilotProgram,
   type League,
   type TeamAutopilotDraft,
+  type TeamDraftUpdate,
 } from '@moonlander/shared';
 import { programToBlocklyState, type BlocklyWorkspaceState } from './serializer.js';
+
+export type DraftScope =
+  | { readonly kind: 'free_flight' }
+  | { readonly kind: 'team'; readonly sessionCode: string; readonly teamId: number };
+
+export const FREE_FLIGHT_DRAFT_SCOPE: DraftScope = { kind: 'free_flight' };
 
 export interface StoredAutopilotDraft {
   readonly version: 1;
@@ -15,12 +22,20 @@ export interface StoredAutopilotDraft {
   readonly program: AutopilotProgram;
   readonly blocklyState: BlocklyWorkspaceState;
   readonly isPersisted: boolean;
+  readonly pendingSync: boolean;
 }
 
 const STORAGE_KEY_PREFIX = 'moonlander:autopilot-draft:v1:';
 
-function getDraftStorageKey(league: League): string {
-  return `${STORAGE_KEY_PREFIX}${league}`;
+export function getDraftScopeKey(scope: DraftScope): string {
+  if (scope.kind === 'free_flight') {
+    return 'free-flight';
+  }
+  return `team:${encodeURIComponent(scope.sessionCode)}:${scope.teamId}`;
+}
+
+function getDraftStorageKey(league: League, scope: DraftScope): string {
+  return `${STORAGE_KEY_PREFIX}${getDraftScopeKey(scope)}:${league}`;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -54,10 +69,13 @@ export function createStarterScaffoldProgram(): AutopilotProgram {
   };
 }
 
-export function loadAutopilotDraft(league: League): StoredAutopilotDraft {
+export function loadAutopilotDraft(
+  league: League,
+  scope: DraftScope = FREE_FLIGHT_DRAFT_SCOPE,
+): StoredAutopilotDraft {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      const raw = window.localStorage.getItem(getDraftStorageKey(league));
+      const raw = window.localStorage.getItem(getDraftStorageKey(league, scope));
       if (raw) {
         const parsed: unknown = JSON.parse(raw);
         if (isPlainObject(parsed) && parsed.version === AUTOPILOT_PROGRAM_VERSION) {
@@ -65,6 +83,7 @@ export function loadAutopilotDraft(league: League): StoredAutopilotDraft {
             typeof parsed.updatedAtIso === 'string'
               ? parsed.updatedAtIso
               : new Date().toISOString();
+          const pendingSync = parsed.pendingSync === true;
           const validation = validateAutopilotProgram(parsed.program);
           if (validation.valid) {
             const blocklyState = isPlainObject(parsed.blocklyState)
@@ -77,6 +96,7 @@ export function loadAutopilotDraft(league: League): StoredAutopilotDraft {
               program: validation.program,
               blocklyState,
               isPersisted: true,
+              pendingSync,
             };
           }
           if (isPlainObject(parsed.blocklyState)) {
@@ -87,6 +107,7 @@ export function loadAutopilotDraft(league: League): StoredAutopilotDraft {
               program: { version: AUTOPILOT_PROGRAM_VERSION, statements: [] },
               blocklyState: parsed.blocklyState,
               isPersisted: true,
+              pendingSync,
             };
           }
         }
@@ -104,6 +125,7 @@ export function loadAutopilotDraft(league: League): StoredAutopilotDraft {
     program: starter,
     blocklyState: programToBlocklyState(starter),
     isPersisted: false,
+    pendingSync: false,
   };
 }
 
@@ -111,42 +133,75 @@ export function saveAutopilotDraft(
   league: League,
   program: AutopilotProgram,
   blocklyState: BlocklyWorkspaceState,
+  scope: DraftScope = FREE_FLIGHT_DRAFT_SCOPE,
 ): StoredAutopilotDraft {
-  const draft: StoredAutopilotDraft = {
-    version: 1,
-    league,
-    updatedAtIso: new Date().toISOString(),
-    program,
-    blocklyState,
-    isPersisted: true,
-  };
+  const updatedAtIso = new Date().toISOString();
+  const pendingSync = scope.kind === 'team';
+  let isPersisted = false;
 
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.setItem(
-        getDraftStorageKey(league),
+        getDraftStorageKey(league, scope),
         JSON.stringify({
-          version: draft.version,
-          league: draft.league,
-          updatedAtIso: draft.updatedAtIso,
-          program: draft.program,
-          blocklyState: draft.blocklyState,
+          version: 1,
+          league,
+          updatedAtIso,
+          program,
+          blocklyState,
+          pendingSync,
         }),
       );
+      isPersisted = true;
     }
   } catch {
     // Ignore storage quota or private-mode failures
   }
 
-  return draft;
+  return {
+    version: 1,
+    league,
+    updatedAtIso: isPersisted ? updatedAtIso : '',
+    program,
+    blocklyState,
+    isPersisted,
+    pendingSync: isPersisted ? pendingSync : false,
+  };
 }
 
-/** Removes every locally stored League draft (used when the active Team changes). */
-export function clearAutopilotDrafts(): void {
+/** Marks a locally stored draft as synchronized with the server. */
+export function markAutopilotDraftSynced(league: League, scope: DraftScope): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return;
+    }
+    const key = getDraftStorageKey(league, scope);
+    const raw = window.localStorage.getItem(key);
+    if (!raw) {
+      return;
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!isPlainObject(parsed) || parsed.pendingSync !== true) {
+      return;
+    }
+    window.localStorage.setItem(
+      key,
+      JSON.stringify({
+        ...parsed,
+        pendingSync: false,
+      }),
+    );
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
+/** Removes every locally stored League draft within the given scope. */
+export function clearAutopilotDrafts(scope: DraftScope = FREE_FLIGHT_DRAFT_SCOPE): void {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       for (const league of LEAGUES) {
-        window.localStorage.removeItem(getDraftStorageKey(league));
+        window.localStorage.removeItem(getDraftStorageKey(league, scope));
       }
     }
   } catch {
@@ -155,33 +210,50 @@ export function clearAutopilotDrafts(): void {
 }
 
 /**
- * Replaces the local drafts with the Team's server-side drafts, so the constructor
- * opens exactly what the Team saved, on this or any other computer.
+ * Replaces the team's local drafts with server-side drafts, preserving any locally edited
+ * drafts that have not yet been synced to the server. Returns those unsynced drafts so the
+ * caller can re-queue them immediately.
  */
 export function hydrateAutopilotDrafts(
   drafts: Readonly<Partial<Record<League, TeamAutopilotDraft>>>,
-): void {
-  clearAutopilotDrafts();
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      for (const league of LEAGUES) {
+  scope: DraftScope = FREE_FLIGHT_DRAFT_SCOPE,
+): Partial<Record<League, TeamDraftUpdate>> {
+  const unsynced: Partial<Record<League, TeamDraftUpdate>> = {};
+
+  for (const league of LEAGUES) {
+    const existing = loadAutopilotDraft(league, scope);
+    if (existing.isPersisted && existing.pendingSync) {
+      unsynced[league] = {
+        program: existing.program,
+        blocklyState: existing.blocklyState,
+      };
+      continue;
+    }
+
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const key = getDraftStorageKey(league, scope);
         const draft = drafts[league];
         if (!draft) {
+          window.localStorage.removeItem(key);
           continue;
         }
         window.localStorage.setItem(
-          getDraftStorageKey(league),
+          key,
           JSON.stringify({
             version: 1,
             league,
             updatedAtIso: draft.updatedAtIso,
             program: draft.program,
             blocklyState: draft.blocklyState,
+            pendingSync: false,
           }),
         );
       }
+    } catch {
+      // Ignore storage quota or private-mode failures
     }
-  } catch {
-    // Ignore storage quota or private-mode failures
   }
+
+  return unsynced;
 }

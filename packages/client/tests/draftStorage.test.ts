@@ -1,0 +1,153 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  clearAutopilotDrafts,
+  FREE_FLIGHT_DRAFT_SCOPE,
+  hydrateAutopilotDrafts,
+  loadAutopilotDraft,
+  markAutopilotDraftSynced,
+  saveAutopilotDraft,
+  type DraftScope,
+} from '../src/autopilot/draftStorage.js';
+import {
+  installMemoryLocalStorage,
+  makeProgram,
+  type MemoryStorage,
+} from './testHelpers.js';
+
+describe('draftStorage', () => {
+  let storage: MemoryStorage;
+  let restoreWindow: () => void;
+
+  beforeEach(() => {
+    ({ storage, restore: restoreWindow } = installMemoryLocalStorage());
+  });
+
+  afterEach(() => {
+    restoreWindow();
+  });
+
+  it('returns isPersisted: false when localStorage.setItem throws', () => {
+    storage.throwOnSet = true;
+
+    const saved = saveAutopilotDraft('cadets', makeProgram(42), { blocks: { blocks: [] } });
+
+    expect(saved.isPersisted).toBe(false);
+  });
+
+  it('keeps free-flight drafts isolated when hydrating and clearing a team session', () => {
+    const freeFlightProgram = makeProgram(77);
+    const teamScope: DraftScope = { kind: 'team', sessionCode: 'ABC123', teamId: 10 };
+    const serverProgram = makeProgram(33);
+
+    saveAutopilotDraft('cadets', freeFlightProgram, { blocks: { free: true } }, FREE_FLIGHT_DRAFT_SCOPE);
+
+    hydrateAutopilotDrafts(
+      {
+        cadets: {
+          updatedAtIso: '2026-11-29T10:00:00.000Z',
+          program: serverProgram,
+          blocklyState: { blocks: { team: true } },
+        },
+      },
+      teamScope,
+    );
+
+    const teamLoaded = loadAutopilotDraft('cadets', teamScope);
+    expect(teamLoaded.program).toEqual(serverProgram);
+    expect(teamLoaded.isPersisted).toBe(true);
+
+    clearAutopilotDrafts(teamScope);
+
+    const freeFlightLoaded = loadAutopilotDraft('cadets', FREE_FLIGHT_DRAFT_SCOPE);
+    expect(freeFlightLoaded.isPersisted).toBe(true);
+    expect(freeFlightLoaded.program).toEqual(freeFlightProgram);
+
+    const teamAfterClear = loadAutopilotDraft('cadets', teamScope);
+    expect(teamAfterClear.isPersisted).toBe(false);
+  });
+
+  it('preserves unsynced local team drafts during hydration and returns them for re-sync', () => {
+    const teamScope: DraftScope = { kind: 'team', sessionCode: 'ABC123', teamId: 10 };
+    const offlineProgram = makeProgram(88);
+    const offlineBlockly = { blocks: { offline: true } };
+    const staleServerProgram = makeProgram(15);
+    const syncedServerProgram = makeProgram(25);
+
+    const saved = saveAutopilotDraft('cadets', offlineProgram, offlineBlockly, teamScope);
+    expect(saved.pendingSync).toBe(true);
+
+    const unsynced = hydrateAutopilotDrafts(
+      {
+        cadets: {
+          updatedAtIso: '2026-11-29T09:00:00.000Z',
+          program: staleServerProgram,
+          blocklyState: { blocks: { stale: true } },
+        },
+        engineers: {
+          updatedAtIso: '2026-11-29T09:30:00.000Z',
+          program: syncedServerProgram,
+          blocklyState: { blocks: { synced: true } },
+        },
+      },
+      teamScope,
+    );
+
+    // Local dirty cadets draft must survive hydration and be returned for sync.
+    expect(unsynced).toEqual({
+      cadets: {
+        program: offlineProgram,
+        blocklyState: offlineBlockly,
+      },
+    });
+    const cadetsLoaded = loadAutopilotDraft('cadets', teamScope);
+    expect(cadetsLoaded.program).toEqual(offlineProgram);
+    expect(cadetsLoaded.pendingSync).toBe(true);
+
+    // Non-dirty engineers draft must be hydrated from server with pendingSync: false.
+    const engineersLoaded = loadAutopilotDraft('engineers', teamScope);
+    expect(engineersLoaded.program).toEqual(syncedServerProgram);
+    expect(engineersLoaded.pendingSync).toBe(false);
+
+    // Once marked synced, a subsequent hydration can replace it with a newer server version.
+    markAutopilotDraftSynced('cadets', teamScope);
+    expect(loadAutopilotDraft('cadets', teamScope).pendingSync).toBe(false);
+
+    const newerServerProgram = makeProgram(99);
+    const unsyncedAfterSync = hydrateAutopilotDrafts(
+      {
+        cadets: {
+          updatedAtIso: '2026-11-29T10:30:00.000Z',
+          program: newerServerProgram,
+          blocklyState: { blocks: { newer: true } },
+        },
+      },
+      teamScope,
+    );
+    expect(unsyncedAfterSync).toEqual({});
+    expect(loadAutopilotDraft('cadets', teamScope).program).toEqual(newerServerProgram);
+  });
+
+  it('does not leak unsynced drafts from one team into another team', () => {
+    const teamA: DraftScope = { kind: 'team', sessionCode: 'ABC123', teamId: 1 };
+    const teamB: DraftScope = { kind: 'team', sessionCode: 'ABC123', teamId: 2 };
+    const teamAProgram = makeProgram(61);
+    const teamBServerProgram = makeProgram(12);
+
+    saveAutopilotDraft('cadets', teamAProgram, { blocks: { team: 'A' } }, teamA);
+
+    const unsyncedB = hydrateAutopilotDrafts(
+      {
+        cadets: {
+          updatedAtIso: '2026-11-29T10:00:00.000Z',
+          program: teamBServerProgram,
+          blocklyState: { blocks: { team: 'B' } },
+        },
+      },
+      teamB,
+    );
+
+    expect(unsyncedB).toEqual({});
+    expect(loadAutopilotDraft('cadets', teamB).program).toEqual(teamBServerProgram);
+    expect(loadAutopilotDraft('cadets', teamA).program).toEqual(teamAProgram);
+  });
+});

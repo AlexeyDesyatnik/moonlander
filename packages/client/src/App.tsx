@@ -21,13 +21,23 @@ import {
   type TeamTestSeriesSubmissionResponse,
 } from '@moonlander/shared';
 import { ApiError, fetchTeamSession, submitTeamTestSeries } from './api/lessonApi.js';
-import { TeamSyncClient, type SyncStatus } from './api/teamSync.js';
+import {
+  initializeTeamSyncSession,
+  type SyncStatus,
+  type TeamSyncClient,
+} from './api/teamSync.js';
 import {
   clearStoredTeamSession,
   loadStoredTeamSession,
   storeTeamSession,
 } from './api/teamSessionStorage.js';
-import { clearAutopilotDrafts, hydrateAutopilotDrafts } from './autopilot/draftStorage.js';
+import { SYNC_STATUS_LABELS } from './autopilot/draftSaveStatus.js';
+import {
+  clearAutopilotDrafts,
+  FREE_FLIGHT_DRAFT_SCOPE,
+  getDraftScopeKey,
+  type DraftScope,
+} from './autopilot/draftStorage.js';
 import type { BlocklyWorkspaceState } from './autopilot/serializer.js';
 import { AutopilotStagePage } from './components/AutopilotStagePage.js';
 import { EarthControlFlightPage } from './components/EarthControlFlightPage.js';
@@ -41,15 +51,10 @@ type Screen = 'home' | 'flight';
 type RestoreState = 'idle' | 'loading' | 'failed';
 
 interface ActiveTeam extends HomeTeamInfo {
+  readonly id: number;
   readonly token: string;
   readonly crafts: Readonly<Record<League, CraftConfig>>;
 }
-
-const SYNC_STATUS_LABELS: Readonly<Record<SyncStatus, string>> = {
-  saved: 'прогресс сохранён',
-  saving: 'сохраняем…',
-  offline: 'нет связи с сервером, повторяем…',
-};
 
 function createFreeFlightSessionSeed(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
@@ -94,11 +99,21 @@ function MissionApp() {
   >({});
   const freeFlightStartMsRef = useRef<number>(Date.now());
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('saved');
+  const [oversizedDraftLeagues, setOversizedDraftLeagues] = useState<readonly League[]>([]);
   const [restoreState, setRestoreState] = useState<RestoreState>(() =>
     loadStoredTeamSession() ? 'loading' : 'idle',
   );
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const syncRef = useRef<TeamSyncClient | null>(null);
+  const activeTeamScopeRef = useRef<DraftScope | null>(null);
+
+  const activeDraftScope = useMemo<DraftScope>(
+    () =>
+      team
+        ? { kind: 'team', sessionCode: team.sessionCode, teamId: team.id }
+        : FREE_FLIGHT_DRAFT_SCOPE,
+    [team],
+  );
 
   const craft = useMemo(
     () => team?.crafts[selectedLeague] ?? generateCraftConfig(sessionSeed, selectedLeague),
@@ -112,6 +127,8 @@ function MissionApp() {
   const leaveTeam = useCallback(async (flushPending: boolean) => {
     const sync = syncRef.current;
     syncRef.current = null;
+    const teamScope = activeTeamScopeRef.current;
+    activeTeamScopeRef.current = null;
     if (sync) {
       if (flushPending) {
         await sync.flush().catch(() => undefined);
@@ -119,9 +136,12 @@ function MissionApp() {
       sync.dispose();
     }
     clearStoredTeamSession();
-    clearAutopilotDrafts();
+    if (teamScope) {
+      clearAutopilotDrafts(teamScope);
+    }
     setTeam(null);
     setTeamBestResults({});
+    setOversizedDraftLeagues([]);
     setProgression(createInitialMissionProgression());
     setSelectedLeague('cadets');
     setScreen('home');
@@ -131,19 +151,22 @@ function MissionApp() {
   const enterTeam = useCallback(
     (payload: TeamSessionPayload, pin: string) => {
       syncRef.current?.dispose();
-      hydrateAutopilotDrafts(payload.state.drafts);
-      storeTeamSession({ token: payload.token, pin });
-      syncRef.current = new TeamSyncClient(
-        payload.token,
-        payload.state,
+      const { scope, sync, initialStatus } = initializeTeamSyncSession(
+        payload,
         setSyncStatus,
         () => void leaveTeam(false),
+        setOversizedDraftLeagues,
       );
-      setSyncStatus('saved');
+      activeTeamScopeRef.current = scope;
+      syncRef.current = sync;
+      storeTeamSession({ token: payload.token, pin });
+      setOversizedDraftLeagues([]);
+      setSyncStatus(initialStatus);
       setProgression(payload.state.progression);
       setSelectedLeague(payload.state.selectedLeague);
       setTeamBestResults(payload.state.bestResults ?? {});
       setTeam({
+        id: payload.team.id,
         token: payload.token,
         name: payload.team.name,
         pin,
@@ -342,11 +365,17 @@ function MissionApp() {
       return (
         <>
           <AutopilotStagePage
-            key={`autopilot-${selectedLeague}`}
+            key={`autopilot-${getDraftScopeKey(activeDraftScope)}-${selectedLeague}`}
             craft={craft}
             progression={progression}
             modeLabel={modeLabel}
             isFreeFlight={!team}
+            draftScope={activeDraftScope}
+            syncWarning={
+              team && oversizedDraftLeagues.includes(selectedLeague)
+                ? 'Черновик автопилота слишком большой для сохранения на сервер. Уменьшите количество блоков в программе.'
+                : null
+            }
             sessionCode={team?.sessionCode}
             bestResult={activeBestResult}
             onSelectLeague={setSelectedLeague}
