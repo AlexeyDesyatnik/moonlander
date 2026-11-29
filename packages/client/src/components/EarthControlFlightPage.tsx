@@ -383,7 +383,7 @@ export function EarthControlFlightPage({
             {isFinished && !showComparison && finalOutcome.kind === 'hard_crash' && (
               <section className="outcome-overlay outcome-overlay--crash" role="status">
                 <div>
-                  <h2 className="outcome-title">Жёсткий удар — сигнал пришёл с задержкой 1.3 с</h2>
+                  <h2 className="outcome-title">Жёсткий удар</h2>
                   <p className="outcome-details">
                     Скорость спуска: <strong>{finalOutcome.touchdownSpeedMs.toFixed(2)} м/с</strong>{' '}
                     (порог ≤ {finalOutcome.maxAllowedSpeedMs} м/с) · Удар на Луне:{' '}

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import {
   DEFAULT_FREE_FLIGHT_CADET_CRAFT,
   ENGINEER_SOFT_LANDING_SPEED_MS,
@@ -98,37 +98,43 @@ describe('Seam 1: Test Series generator & reference fuel solver', () => {
       maxThrustRateNPerS: null,
     };
 
-    it('matches exact analytical braking solutions for constant-mass leagues (cadets & engineers)', () => {
-      // Exact braking curve start: h0 = 119 m, v0 = 23.8 m/s -> a_up = 2.38 m/s^2, t_burn = 10 s -> 160.0 kg
+    it('matches analytical braking to the touchdown speed limit in the constant-mass leagues', () => {
+      // Coast for 2 s to v = 24 m/s, then brake at 2.38 m/s² to v = 5 m/s.
+      const cadetBrakingDistanceM = (24 ** 2 - 5 ** 2) / (2 * 2.38);
       expect(
         computeReferenceFuelKg(DEFAULT_FREE_FLIGHT_CADET_CRAFT, {
-          altitudeM: 119,
-          descentSpeedMs: 23.8,
+          altitudeM: cadetBrakingDistanceM + 20.76 * 2 + 0.5 * 1.62 * 2 ** 2,
+          descentSpeedMs: 20.76,
         }),
-      ).toBeCloseTo(160.0, 5);
+      ).toBeCloseTo(16 * (24 - 5) / 2.38, 8);
 
-      // Coast + single-impulse burn from rest at h0 = 500 m: 16 * sqrt(2.38/4 * 1620) / 2.38 = 208.717573 kg
+      // The Pilots burn lasts for the final 202 m, from sqrt(965.52) m/s down to 2 m/s.
       expect(
         computeReferenceFuelKg(engineerCraft, {
           altitudeM: 500,
           descentSpeedMs: 0,
         }),
-      ).toBeCloseTo(208.717573, 4);
+      ).toBeCloseTo(16 * (Math.sqrt(965.52) - 2) / 2.38, 8);
+    });
+
+    it('uses no reference fuel if free fall already meets the touchdown speed limit', () => {
+      const initial = { altitudeM: 0.1, descentSpeedMs: 0 };
+      const rampedCraft = { ...testerInstantCraft, maxThrustRateNPerS: 4000 };
+      expect(computeReferenceFuelKg(DEFAULT_FREE_FLIGHT_CADET_CRAFT, initial)).toBe(0);
+      expect(computeReferenceFuelKg(rampedCraft, initial)).toBe(0);
     });
 
     it('matches exact Tsiolkovsky analytical solution for variable-mass testers and reflects thrust ramp penalties', () => {
-      // Starting with 5 s free-fall prior to an exact 12.5 s burn from m0=1600 kg to mf=1400 kg -> 200.0 kg
-      const tsiolkovskyFuel = computeReferenceFuelKg(testerInstantCraft, {
-        altitudeM: 360.25599023,
-        descentSpeedMs: 25.06255705,
-      });
+      // Coast for 5 s, then burn for 12.5 s from 1600 kg to 1400 kg and touch down at 1 m/s.
+      const initial = { altitudeM: 377.75599023, descentSpeedMs: 26.06255705 };
+      const tsiolkovskyFuel = computeReferenceFuelKg(testerInstantCraft, initial);
       expect(tsiolkovskyFuel).toBeCloseTo(200.0, 3);
 
       // Variable mass beats constant mass on the same scenario because mass drops during burn
-      const constantMassFuel = computeReferenceFuelKg(engineerCraft, {
-        altitudeM: 360.25599023,
-        descentSpeedMs: 25.06255705,
-      });
+      const constantMassFuel = computeReferenceFuelKg({
+        ...engineerCraft,
+        softLandingMaxSpeedMs: testerInstantCraft.softLandingMaxSpeedMs,
+      }, initial);
       expect(tsiolkovskyFuel).toBeLessThan(constantMassFuel);
 
       // Finite thrust ramp rate strictly increases optimal fuel consumption
@@ -150,7 +156,23 @@ describe('Seam 1: Test Series generator & reference fuel solver', () => {
       expect(slowRampFuel).toBeGreaterThan(fastRampFuel);
     });
 
-    it('guarantees return-to-earth physical feasibility for all 5 generated scenarios across 20 seeds and all 3 leagues', () => {
+    it('matches an independently integrated ramped burn that touches down at 1 m/s', () => {
+      const craft = generateCraftConfig('audit-2026', 'testers');
+      const referenceFuelKg = computeReferenceFuelKg(craft, { altitudeM: 600, descentSpeedMs: 10 });
+
+      // Independent integration puts ignition at about 14.368215 s with this craft.
+      expect(referenceFuelKg).toBeCloseTo(199.0154606, 5);
+    });
+
+    it('accounts for touchdown before the thrust ramp reaches full power', () => {
+      const craft = { ...testerInstantCraft, maxThrustRateNPerS: 6000 };
+      const initial = { altitudeM: 1.4805806885250847, descentSpeedMs: 1.2108083126216775 };
+
+      // Coast for 0.03 s, then spend 1 s ramping to 6000 N and touch down at 1 m/s.
+      expect(computeReferenceFuelKg(craft, initial)).toBeCloseTo(7.5, 8);
+    });
+
+    it('leaves the return reserve after the reference burn in the generated scenarios across 20 seeds', () => {
       for (let i = 1; i <= 20; i++) {
         for (const league of LEAGUES) {
           const seed = `feasibility-${i}`;
@@ -473,6 +495,47 @@ describe('Seam 1: Test Series generator & reference fuel solver', () => {
           expect(result.efficiencyPercent).toBeLessThanOrEqual(100);
         }
       }
+    });
+
+    it.each([
+      ['cadets', 'flight-balance-483'],
+      ['engineers', 'flight-balance-483'],
+      ['testers', 'flight-balance-314'],
+    ] as const)('preserves the return reserve in all five high-energy scenarios for %s', (league, seed) => {
+      // These configurations had the smallest reserve margins in the boundary flights.
+      const craft = generateCraftConfig(seed, league);
+      const program = league === 'testers'
+        ? makeTestersClosedLoopProgram()
+        : makeConstantMassOptimalProgram();
+      const scenarios = [
+        { altitudeM: 485, descentSpeedMs: 5 },
+        { altitudeM: 530, descentSpeedMs: 11 },
+        { altitudeM: 575, descentSpeedMs: 17 },
+        { altitudeM: 625, descentSpeedMs: 14 },
+        { altitudeM: 675, descentSpeedMs: 8 },
+      ];
+
+      const result = evaluateTestSeries(program, craft, scenarios);
+
+      assert(result.passed);
+      expect(result.victoryRank).toBe('return_to_earth');
+      expect(result.scenarios).toHaveLength(5);
+      expect(result.minRemainingFuelKg).toBeGreaterThan(craft.returnReserveFuelKg);
+    });
+
+    it('awards higher efficiency for lower fuel use when both programs earn the same victory rank', () => {
+      const seed = 'audit-2026';
+      const craft = generateCraftConfig(seed, 'cadets');
+      const scenarios = generateTestSeries(seed, 'cadets');
+      const earlierBraking = evaluateTestSeries(makeConstantMassOptimalProgram(0.958), craft, scenarios);
+      const laterBraking = evaluateTestSeries(makeConstantMassOptimalProgram(0.999), craft, scenarios);
+
+      assert(earlierBraking.passed && laterBraking.passed);
+      expect(earlierBraking.victoryRank).toBe('return_to_earth');
+      expect(laterBraking.victoryRank).toBe(earlierBraking.victoryRank);
+      expect(laterBraking.totalFuelBurnedKg).toBeLessThan(earlierBraking.totalFuelBurnedKg);
+      expect(laterBraking.efficiencyPercent).toBeGreaterThan(earlierBraking.efficiencyPercent);
+      expect(laterBraking.efficiencyPercent).toBeLessThan(100);
     });
 
     it('orders league records by Victory Rank, then Efficiency, then elapsed time', () => {

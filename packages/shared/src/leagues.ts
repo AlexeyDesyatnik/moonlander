@@ -15,22 +15,25 @@ export interface LeagueDescriptor {
   readonly description: string;
 }
 
+const CONSTANT_MASS_TAGLINE = 'Постоянная масса · мгновенная тяга';
+const CONSTANT_MASS_DESCRIPTION = 'В расчёте движения масса постоянна, тяга меняется мгновенно.';
+
 export const LEAGUE_DESCRIPTORS: Readonly<Record<League, LeagueDescriptor>> = {
   cadets: {
     id: 'cadets',
     name: 'Курсанты',
     softLandingMaxSpeedMs: CADET_SOFT_LANDING_SPEED_MS,
-    physicsTagline: 'Постоянная масса · мгновенная тяга · допуск ≤ 5 м/с',
-    description:
-      'Постоянная инерционная масса в расчёте ускорения, мгновенный отклик двигателя 0–100% и мягкий допуск скорости касания до 5 м/с.',
+    physicsTagline: `${CONSTANT_MASS_TAGLINE} · допуск ≤ ${CADET_SOFT_LANDING_SPEED_MS} м/с`,
+    description: `${CONSTANT_MASS_DESCRIPTION} Допустимая скорость касания — до ${CADET_SOFT_LANDING_SPEED_MS} м/с.`,
   },
   engineers: {
     id: 'engineers',
-    name: 'Инженеры',
+    name: 'Пилоты',
     softLandingMaxSpeedMs: ENGINEER_SOFT_LANDING_SPEED_MS,
-    physicsTagline: 'Постоянная масса · точный тормозной путь · допуск ≤ 2 м/с',
+    physicsTagline: `${CONSTANT_MASS_TAGLINE} · допуск ≤ ${ENGINEER_SOFT_LANDING_SPEED_MS} м/с`,
     description:
-      'Постоянная масса в динамике (формула равноускоренного тормозного пути выполняется точно), мгновенный отклик тяги и строгий допуск до 2 м/с — сохранение резерва возврата требует своевременного одноимпульсного торможения.',
+      `${CONSTANT_MASS_DESCRIPTION} Строгий допуск по скорости касания — до ${ENGINEER_SOFT_LANDING_SPEED_MS} м/с. ` +
+      'Своевременное одноимпульсное торможение помогает сохранить резерв возврата.',
   },
   testers: {
     id: 'testers',

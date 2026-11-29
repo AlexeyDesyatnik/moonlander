@@ -38,7 +38,7 @@ describe('autopilot save & sync UI integration', () => {
   });
 
   it('keeps successful local draft saves silent', () => {
-    expect(formatDraftSaveWarning(true, 'Инженеры')).toBeNull();
+    expect(formatDraftSaveWarning(true, 'Пилоты')).toBeNull();
   });
 
   it('provides a clear non-offline label for 413 draft_too_large sync status', () => {

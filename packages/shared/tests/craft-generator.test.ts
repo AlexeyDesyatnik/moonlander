@@ -141,7 +141,7 @@ describe('Seam 1: Deterministic CraftConfig generator', () => {
   it('provides neutral league descriptors without referencing school grade numbers', () => {
     expect(LEAGUES).toEqual(['cadets', 'engineers', 'testers']);
     expect(LEAGUE_DESCRIPTORS.cadets.name).toBe('Курсанты');
-    expect(LEAGUE_DESCRIPTORS.engineers.name).toBe('Инженеры');
+    expect(LEAGUE_DESCRIPTORS.engineers.name).toBe('Пилоты');
     expect(LEAGUE_DESCRIPTORS.testers.name).toBe('Испытатели');
 
     for (const league of LEAGUES) {
@@ -221,7 +221,7 @@ describe('Seam 1: Deterministic CraftConfig generator', () => {
     }
   });
 
-  it('generates Engineers configs with 25-50 s nominal descent where preserving Return Reserve requires timely single-impulse braking', () => {
+  it('generates Pilots configs with 25-50 s nominal descent where timely braking preserves the return reserve', () => {
     for (let i = 1; i <= 15; i++) {
       const craft = generateCraftConfig(`school-week-team-${i}`, 'engineers');
       const initial = getNominalInitialConditions('engineers');

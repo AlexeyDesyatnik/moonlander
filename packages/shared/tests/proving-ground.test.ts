@@ -81,7 +81,7 @@ describe('Seam 1: Proving Ground autopilot flight runner', () => {
     expect(result.warnings).toEqual([]);
   });
 
-  it('achieves soft landing with return reserve in Engineers using physics stopping-distance arithmetic and random proving-ground scenarios', () => {
+  it('achieves soft landing with return reserve in Pilots using physics stopping-distance arithmetic and random proving-ground scenarios', () => {
     const engineerCraft = generateCraftConfig('proving-ground-eng-seed', 'engineers');
 
     // Universal kinematic braking rule using only CraftConfig constants & basic arithmetic:

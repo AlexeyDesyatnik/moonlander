@@ -1,3 +1,4 @@
+import type { TeamJoinResponse, TeamTestSeriesSubmissionResponse } from '@moonlander/shared';
 import { expect, test } from '@playwright/test';
 import { E2E_BASE_URL, E2E_ORGANIZER_PASSWORD } from '../playwright.config.js';
 import {
@@ -8,6 +9,9 @@ import {
   submitAndVerifyPassingTestSeries,
   verifySoftLandingInProvingGround,
 } from './helpers.js';
+
+const EARLY_BRAKING_FORMULA =
+  'min(100, max(0, (m_0 * (g + 3 * (v - sqrt(2 * 0.68 * (F_max / m_0 - g) * max(0, h)) - 1)) / F_max) * 100))';
 
 test.describe('Seam 3: E2E critical paths and ЕСПД network autonomy', () => {
   test('Free Flight: stages, Formula Block in Autopilot Constructor, Proving Ground, Test Series, and zero external requests', async ({
@@ -43,13 +47,14 @@ test.describe('Seam 3: E2E critical paths and ЕСПД network autonomy', () => 
     ).toBe(true);
   });
 
-  test('Lesson Session: teacher creates session, Team completes mission and Test Series, result appears on Projector with zero external requests', async ({
+  test('Lesson Session: ranks two passing teams by fuel efficiency on the Projector and leaderboard without external requests', async ({
     browser,
     baseURL,
   }) => {
     const resolvedBaseURL = baseURL ?? E2E_BASE_URL;
     const sessionTitle = '8А · Предметная неделя E2E';
     const teamName = 'Аполлон-11';
+    const earlyBrakingTeamName = 'Луна-2';
 
     const teacherContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const teamContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -80,6 +85,24 @@ test.describe('Seam 3: E2E critical paths and ЕСПД network autonomy', () => 
       const sessionCode = (await createdRow.locator('code').first().innerText()).trim();
       expect(sessionCode).toMatch(/^[A-Z0-9]{6}$/);
 
+      // Establish a faster but less fuel-efficient result in the same victory rank.
+      const joinResponse = await teamPage.request.post('/api/teams/join', {
+        data: { sessionCode, teamName: earlyBrakingTeamName },
+      });
+      expect(joinResponse.status()).toBe(201);
+      const earlyBrakingTeam = await joinResponse.json() as TeamJoinResponse;
+      const earlyBrakingResponse = await teamPage.request.post('/api/team/submissions/cadets', {
+        headers: { authorization: `Bearer ${earlyBrakingTeam.token}` },
+        data: {
+          program: {
+            version: 1,
+            statements: [{ kind: 'set_throttle', value: { kind: 'formula', expression: EARLY_BRAKING_FORMULA } }],
+          },
+        },
+      });
+      expect(earlyBrakingResponse.ok()).toBe(true);
+      const earlyBrakingResult = (await earlyBrakingResponse.json() as TeamTestSeriesSubmissionResponse).bestResult;
+
       // 2. Team joins the Сессия урока on the Home page.
       await teamPage.clock.install();
       await teamPage.goto(`${resolvedBaseURL}/`);
@@ -96,7 +119,20 @@ test.describe('Seam 3: E2E critical paths and ЕСПД network autonomy', () => 
       // 4. Team assembles Autopilot with Блок формулы, verifies in Полигон, and submits Испытательная серия.
       await assembleFormulaAutopilotInBlockly(teamPage, CADET_LANDING_FORMULA);
       await verifySoftLandingInProvingGround(teamPage);
+      const submitted = teamPage.waitForResponse((response) =>
+        response.request().method() === 'POST' && response.url().endsWith('/api/team/submissions/cadets'),
+      );
       await submitAndVerifyPassingTestSeries(teamPage, 'Зачёт сессии урока');
+      const submissionResponse = await submitted;
+      expect(submissionResponse.ok()).toBe(true);
+      const teamResult = (await submissionResponse.json() as TeamTestSeriesSubmissionResponse).bestResult;
+      if (!earlyBrakingResult || !teamResult) {
+        throw new Error('Both teams must have official results.');
+      }
+      expect(earlyBrakingResult.victoryRank).toBe('return_to_earth');
+      expect(teamResult.victoryRank).toBe(earlyBrakingResult.victoryRank);
+      expect(teamResult.elapsedTimeS).toBeGreaterThan(earlyBrakingResult.elapsedTimeS);
+      expect(teamResult.efficiencyPercent).toBeGreaterThan(earlyBrakingResult.efficiencyPercent);
 
       // 5. Projector screen displays the session and the Team's official result.
       await projectorPage.goto(`${resolvedBaseURL}/projector/${sessionCode}`);
@@ -106,11 +142,15 @@ test.describe('Seam 3: E2E critical paths and ЕСПД network autonomy', () => 
       const teamRow = projectorPage.locator('tbody tr', { hasText: teamName });
       await expect(teamRow).toBeVisible();
       await expect(teamRow).toContainText('Посадка с возвратом');
-      await expect(teamRow).toContainText('%');
+      await expect(teamRow.locator('.lb-eff')).toHaveText(`${teamResult.efficiencyPercent.toFixed(2)}%`);
+      await expect(projectorPage.locator('tbody .lb-team-name')).toHaveText([teamName, earlyBrakingTeamName]);
 
       // 6. Visit the week-wide leaderboard as well so every public screen is checked for autonomy.
       await projectorPage.goto(`${resolvedBaseURL}/leaderboard`);
-      await expect(projectorPage.locator('tbody tr', { hasText: teamName })).toBeVisible();
+      const rankedNames = projectorPage.locator('tbody .lb-team-name').filter({
+        hasText: new RegExp(`^(?:${teamName}|${earlyBrakingTeamName})$`),
+      });
+      await expect(rankedNames).toHaveText([teamName, earlyBrakingTeamName]);
 
       // 7. Confirm zero external requests across all three screens (Teacher, Team, Projector/Leaderboard).
       teacherGuard.assertAutonomy();

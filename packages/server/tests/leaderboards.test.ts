@@ -9,9 +9,8 @@ import { createApp } from '../src/app.js';
 const ORGANIZER_PASSWORD = 'correct-horse';
 
 /**
- * In Cadets (soft-landing limit 5 m/s), touching down around ~3.3 m/s uses strictly less fuel
- * than the reference zero-speed burn, so landing efficiency clamps to exact 100% with Return Reserve met
- * across any generated craft config — enabling deterministic elapsed-time tie-break tests.
+ * Use a partial throttle for the step that crosses the braking point, then full thrust.
+ * This targets the speed limit with a small margin and ties the reference to two decimals.
  */
 function makeCadetsHundredPercentProgram(): AutopilotProgram {
   return {
@@ -24,33 +23,29 @@ function makeCadetsHundredPercentProgram(): AutopilotProgram {
       },
       {
         kind: 'set_local',
-        name: 'h_stop',
-        value: { kind: 'formula', expression: 'max(0, (v^2 - 11.0) / (2 * a_brake))' },
+        name: 'dt',
+        value: { kind: 'number', value: 0.1 },
       },
       {
-        kind: 'if',
-        branches: [
-          {
-            condition: {
-              kind: 'logical',
-              op: 'and',
-              left: {
-                kind: 'compare',
-                op: 'gt',
-                left: { kind: 'sensor', sensor: 'descent_speed' },
-                right: { kind: 'number', value: 3.3 },
-              },
-              right: {
-                kind: 'compare',
-                op: 'lte',
-                left: { kind: 'sensor', sensor: 'altitude' },
-                right: { kind: 'formula', expression: 'h_stop + v * 0.12' },
-              },
-            },
-            body: [{ kind: 'set_throttle', value: { kind: 'number', value: 100 } }],
-          },
-        ],
-        elseBody: [{ kind: 'set_throttle', value: { kind: 'number', value: 0 } }],
+        kind: 'set_local',
+        name: 'bb',
+        value: { kind: 'formula', expression: '2 * v / dt + a_brake' },
+      },
+      {
+        kind: 'set_local',
+        name: 'cc',
+        value: {
+          kind: 'formula',
+          expression: '(v^2 - (v_max - 0.000001)^2 - 2 * a_brake * (h - v * dt)) / dt^2',
+        },
+      },
+      {
+        // Solve for the acceleration that puts the next state on the full-braking curve.
+        kind: 'set_throttle',
+        value: {
+          kind: 'formula',
+          expression: '100 * m_0 / F_max * (g + 2 * cc / (bb + sqrt(max(0, bb^2 - 4 * cc))))',
+        },
       },
     ],
   };
@@ -390,7 +385,7 @@ describe('Seam 2: leaderboards, projector screen, teacher monitoring, moderation
     expect(fastCadetRes.result.victoryRank).toBe('return_to_earth');
     expect(fastCadetRes.result.efficiencyPercent).toBe(100);
 
-    // In Engineers: oneWayTeam gets one_way quickly; slowTeam gets lower-efficiency return_to_earth; fastTeam gets higher-efficiency return_to_earth later
+    // In Pilots, the one-way result is quickest, and the higher-efficiency return is submitted last.
     clock.ms += 30_000;
     await submitProgram(app, oneWayTeam.token, 'engineers', makeWastefulOneWayProgram());
     clock.ms += 30_000;
@@ -399,7 +394,7 @@ describe('Seam 2: leaderboards, projector screen, teacher monitoring, moderation
     const highEffRes = await submitProgram(app, fastTeam.token, 'engineers', makeEngineersOptimalProgram(0.96));
     expect(highEffRes.result.efficiencyPercent).toBeGreaterThan(lowEffRes.result.efficiencyPercent);
 
-    // In Testers: fastTeam completes return_to_earth independently of its Cadets/Engineers ranks
+    // In Testers, fastTeam completes return_to_earth independently of its Cadets and Pilots ranks.
     await submitProgram(app, fastTeam.token, 'testers', makeTestersClosedLoopProgram());
 
     const sessionLbRes = await app.inject({
@@ -416,7 +411,7 @@ describe('Seam 2: leaderboards, projector screen, teacher monitoring, moderation
       [2, 'Медленные', 300],
     ]);
 
-    // Engineers: return_to_earth ordered by efficiency desc, then one_way below them
+    // Pilots: order returns by descending efficiency, with the one-way result below them.
     expect(sessionLb.leagues.engineers.map((e: any) => [e.place, e.teamName, e.victoryRank])).toEqual([
       [1, 'Быстрые', 'return_to_earth'],
       [2, 'Медленные', 'return_to_earth'],
@@ -846,13 +841,13 @@ describe('Seam 2: leaderboards, projector screen, teacher monitoring, moderation
     expect(sessionLines[0]).toBe(
       'Лига,Место,Команда,Сессия урока,Код сессии,Ранг победы,КПД посадки (%),Расход топлива за серию (кг),Средний остаток топлива (кг),Время от входа (с),Время фиксации (UTC)',
     );
-    // Only quotedTeam in Cadets and Engineers; hiddenTeam and sessionB excluded; quotes/commas RFC 4180 escaped
+    // Only quotedTeam in Cadets and Pilots; hiddenTeam and sessionB excluded; quotes/commas RFC 4180 escaped
     expect(sessionLines).toHaveLength(3);
     expect(sessionLines[1]).toContain(
       `Курсанты,1,"Команда ""Восток"", 8Б","8Б, ""физика""",${sessionA.code},Посадка с возвратом,100.00,`,
     );
     expect(sessionLines[2]).toContain(
-      `Инженеры,1,"Команда ""Восток"", 8Б","8Б, ""физика""",${sessionA.code},Посадка с возвратом,`,
+      `Пилоты,1,"Команда ""Восток"", 8Б","8Б, ""физика""",${sessionA.code},Посадка с возвратом,`,
     );
     expect(sessionCsv).not.toContain('Скрытая');
     expect(sessionCsv).not.toContain('Лидер недели');
@@ -876,7 +871,7 @@ describe('Seam 2: leaderboards, projector screen, teacher monitoring, moderation
       `Курсанты,2,"Команда ""Восток"", 8Б","8Б, ""физика""",${sessionA.code},Посадка с возвратом,100.00,`,
     );
     expect(weekLines[3]).toContain(
-      `Инженеры,1,"Команда ""Восток"", 8Б","8Б, ""физика""",${sessionA.code},Посадка с возвратом,`,
+      `Пилоты,1,"Команда ""Восток"", 8Б","8Б, ""физика""",${sessionA.code},Посадка с возвратом,`,
     );
     expect(weekCsv).not.toContain('Скрытая');
   });

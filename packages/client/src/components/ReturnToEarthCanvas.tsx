@@ -131,7 +131,7 @@ export function ReturnToEarthCanvas() {
       ctx.fillRect(padX - 42, groundY - 6, 8, 4);
       ctx.fillRect(padX + 34, groundY - 6, 8, 4);
 
-      // Trajectory arc from pad toward Earth (C^2 vertical liftoff -> smooth gravity turn)
+      // Story animation of liftoff from the pad and the turn toward Earth.
       const endX = earthX - earthR * 0.35;
       const endY = earthY + earthR * 0.08;
       const tau =
@@ -242,12 +242,12 @@ export function ReturnToEarthCanvas() {
       // Status caption
       const statusText =
         elapsedS < IGNITION_START_S
-          ? 'Резерв возврата подтверждён · Запуск маршевого двигателя…'
+          ? 'Резерв возврата сохранён · Запуск двигателя…'
           : s < 0.18
             ? 'Вертикальный подъём со стартовой площадки…'
             : s < 0.94
-              ? 'Гравитационный разворот · Курс — Земля'
-              : 'Посадочный модуль ушёл на траекторию возвращения к Земле!';
+              ? 'Посадочный модуль взял курс на Землю'
+              : 'Финал миссии · Возвращение к Земле';
       ctx.fillStyle = theme.statusOk;
       ctx.font = `700 12px ${theme.fontSans}`;
       ctx.textAlign = 'left';
@@ -270,7 +270,7 @@ export function ReturnToEarthCanvas() {
         ref={canvasRef}
         className="return-earth-canvas"
         role="img"
-        aria-label="Анимация взлёта посадочного модуля с Луны к Земле"
+        aria-label="Возвращение посадочного модуля к Земле"
       />
     </div>
   );

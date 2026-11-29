@@ -14,7 +14,7 @@ web
 
 ## Product Purpose
 
-Moonlander is a competitive educational game in physics and computer science in which school teams progress from manual vertical lunar landing to building an onboard fuel-optimal autopilot. Success means students viscerally experience why remote manual control fails under real Earth–Moon radio lag (~2.6 s), apply physics and kinematics to design a deterministic autopilot within a single lesson window, and compete fairly on fuel efficiency.
+Moonlander is a competitive educational game in physics and computer science in which school teams progress from manual vertical lunar landing to building an onboard fuel-optimal autopilot. Students experience how the roughly 2.6 s Earth–Moon round trip delays corrections based on telemetry. They can calculate braking in advance when the initial conditions are known, then apply kinematics to build an onboard autopilot and compete on fuel efficiency.
 
 ## Positioning
 
@@ -31,9 +31,9 @@ Moonlander is a competitive educational game in physics and computer science in 
 
 ## Capabilities and Constraints
 
-- **Three independent leagues:** *Курсанты* (constant mass, instant thrust, `≤ 5 м/с`), *Инженеры* (constant mass, tighter fuel budget, `≤ 2 м/с`), and *Испытатели* (variable mass as fuel burns, thrust ramp rate, minimum throttle threshold, `≤ 1 м/с`).
+- **Three independent leagues:** *Курсанты* (constant mass, instant thrust response, touchdown speed `≤ 5 м/с`), *Пилоты* (constant mass, instant thrust response, touchdown speed `≤ 2 м/с`), and *Испытатели* (variable mass as fuel burns, thrust ramp rate, minimum throttle threshold, touchdown speed `≤ 1 м/с`).
 - **Shared deterministic simulation core:** Client and server run the same TypeScript physics and autopilot interpreter (`packages/shared`) backed by SQLite (WAL mode) so *Полигон* previews match official *испытательная серия* grading identically.
-- **Scoring & victory ranks:** Official 5-run *испытательная серия* with hidden initial altitudes/velocities, graded into *посадка с возвратом* (keeping *резерв возврата* on all 5 runs), *посадка в один конец* (soft landing on all 5 runs without reserve), or incomplete, ranked by *КПД посадки*.
+- **Scoring & victory ranks:** The official five-run *испытательная серия* uses hidden initial altitudes and descent speeds. Five soft landings with the *резерв возврата* intact on every run earn *посадка с возвратом*. Five soft landings with a reserve shortfall on at least one run earn *посадка в один конец*. Teams with the same rank are ordered by *КПД посадки*.
 - **Session recovery without accounts:** Teams enter via lesson session code and recover progress/autopilot drafts on any classroom computer with a short PIN.
 - **Strict domain terminology:** All Russian UI copy must adhere to [GLOSSARY.md](GLOSSARY.md) (e.g., *сессия урока*, *команда*, *лига*, *посадочный модуль*, *скорость спуска*, *шаг симуляции*, *конструктор автопилота*, *блок формулы*, *полигон*, *испытательная серия*, *мягкая посадка*, *резерв возврата*, *ранг победы*, *КПД посадки* — avoiding forbidden synonyms listed in the glossary).
 - **Undecided product facts:** Multi-language localization, tablet/touch support, and restricted-network/offline asset policies have not been decided.

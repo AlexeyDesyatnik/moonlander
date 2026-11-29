@@ -161,7 +161,9 @@ export async function assembleFormulaAutopilotInBlockly(
 ): Promise<void> {
   // Start from an empty workspace so we genuinely assemble the program from the toolbox.
   await page.getByRole('button', { name: 'Очистить' }).click();
-  await page.getByRole('button', { name: 'Да' }).click();
+  await page.getByRole('group', { name: 'Подтверждение действия' })
+    .getByRole('button', { name: 'Да', exact: true })
+    .click();
 
   const canvasBox = await requireBoundingBox(page.locator('.constructor-canvas-wrap'), 'Constructor canvas');
 

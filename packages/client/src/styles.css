@@ -759,6 +759,10 @@ button {
   overflow-y: auto;
 }
 
+.left-column > .panel {
+  flex-shrink: 0;
+}
+
 .center-column {
   display: flex;
   flex-direction: column;

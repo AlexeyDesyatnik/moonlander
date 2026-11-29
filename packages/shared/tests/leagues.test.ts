@@ -34,7 +34,7 @@ const testerEngineCraft: CraftConfig = {
   maxThrustRateNPerS: 4000,
 };
 
-describe('Seam 1: League physics — Engineers', () => {
+describe('Seam 1: League physics — Pilots', () => {
   it('stops at h=0 with v=0 when full braking starts at the analytical constant-mass stopping altitude', () => {
     // M0 = 1500 kg, F_max = 5800 N, g = 1.62 m/s^2 -> a_up = 5800/1500 - 1.62 = 337/150 m/s^2
     // From v0 = 30 m/s: h_stop = 900 / (674/150) = 67500 / 337 m, t_stop = 4500 / 337 s, dm = 65250 / 337 kg
@@ -58,7 +58,7 @@ describe('Seam 1: League physics — Engineers', () => {
     });
   });
 
-  it('enforces the 2 m/s soft-landing speed limit in Engineers', () => {
+  it('enforces the 2 m/s soft-landing speed limit in Pilots', () => {
     expect(ENGINEER_SOFT_LANDING_SPEED_MS).toBe(2);
 
     const tooFast = stepFlight(
@@ -90,10 +90,21 @@ describe('Seam 1: League physics — Engineers', () => {
 });
 
 describe('Seam 1: League physics — Testers', () => {
+  it('uses the impulse of a linear thrust ramp to update fuel and descent speed', () => {
+    const initial = createInitialFlightState(testerEngineCraft, { altitudeM: 900, descentSpeedMs: 15 });
+
+    const next = stepFlight(initial, testerEngineCraft, 100);
+
+    // 0 to 400 N in 0.1 s gives 20 N·s and burns 0.05 kg.
+    // The rocket equation gives v = 15 + 0.162 + 400 * ln(1499.95 / 1500).
+    expect(next.actualThrustN).toBeCloseTo(400, 8);
+    expect(next.fuelKg).toBeCloseTo(499.95, 8);
+    expect(next.descentSpeedMs).toBeCloseTo(15.1486664444, 8);
+  });
+
   it('increases upward braking acceleration as fuel burns off in Testers', () => {
     // dryMass = 960 kg, initialFuel = 640 kg, F_max = 6400 N, sfc = 0.5 kg/(N*s), dt = 0.1 s
-    // Step 1: m_0 = 1600 kg -> a_down = 1.62 - 4.00 = -2.38 m/s^2 -> v(0.1) = 9.762 m/s, fuel = 320 kg
-    // Step 2: m_1 = 1280 kg -> a_down = 1.62 - 5.00 = -3.38 m/s^2 -> v(0.2) = 9.424 m/s
+    // At full thrust, m(t) = 1600 - 3200*t and v(t) = 10 + 1.62*t + 2*ln(m(t)/1600).
     const variableMassCraft: CraftConfig = {
       league: 'testers',
       dryMassKg: 960,
@@ -111,11 +122,42 @@ describe('Seam 1: League physics — Testers', () => {
     const s1 = stepFlight(s0, variableMassCraft, 100);
     const s2 = stepFlight(s1, variableMassCraft, 100);
 
-    expect(s1.descentSpeedMs).toBeCloseTo(9.762, 6);
-    expect(s2.descentSpeedMs).toBeCloseTo(9.424, 6);
+    expect(s1.descentSpeedMs).toBeCloseTo(10 + 0.162 + 2 * Math.log(1280 / 1600), 8);
+    expect(s2.descentSpeedMs).toBeCloseTo(10 + 0.324 + 2 * Math.log(960 / 1600), 8);
+    expect(s1.fuelKg).toBe(320);
+    expect(s2.fuelKg).toBe(0);
+    expect(s2.actualThrustN).toBe(0);
     expect(s1.descentSpeedMs - s2.descentSpeedMs).toBeGreaterThan(
       s0.descentSpeedMs - s1.descentSpeedMs,
     );
+  });
+
+  it('coasts for the rest of the step when fuel runs out during a thrust ramp', () => {
+    const craft = { ...testerEngineCraft, initialFuelKg: 0.0125 };
+    const initial = createInitialFlightState(craft, { altitudeM: 900, descentSpeedMs: 15 });
+
+    const next = stepFlight(initial, craft, 100);
+
+    // The ramp consumes 0.0125 kg in 0.05 s, followed by 0.05 s of free fall.
+    expect(next.fuelKg).toBe(0);
+    expect(next.actualThrustN).toBe(0);
+    expect(next.descentSpeedMs).toBeCloseTo(15.1570000312497, 8);
+    expect(next.altitudeM).toBeCloseTo(898.492233331, 8);
+  });
+
+  it('stops at the first ground contact when braking would reverse the descent within the step', () => {
+    const craft = { ...testerEngineCraft, maxThrustRateNPerS: null };
+    const initial = createInitialFlightState(craft, { altitudeM: 0.001, descentSpeedMs: 0.1 });
+
+    const landed = stepFlight(initial, craft, 100);
+
+    // Integrating v(t) = 0.1 + 1.62*t + 400*ln(1 - 0.01*t) gives the first contact.
+    expect(landed.outcome.kind).toBe('soft_landing');
+    expect(landed.altitudeM).toBe(0);
+    expect(landed.timeS).toBeCloseTo(0.0116018899, 8);
+    expect(landed.descentSpeedMs).toBeCloseTo(0.0723848097, 8);
+    expect(landed.fuelKg).toBeCloseTo(499.825971651, 8);
+    expect(landed.actualThrustN).toBe(0);
   });
 
   it('enforces the 1 m/s soft-landing speed limit in Testers', () => {
@@ -140,12 +182,15 @@ describe('Seam 1: League physics — Testers', () => {
     // minThrottle = 25% of 6000 N = 1500 N, ramp = 400 N/step -> reaches and holds 1500 N in 4 steps
     let state = createInitialFlightState(testerEngineCraft, { altitudeM: 900, descentSpeedMs: 15 });
 
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 3; i++) {
       state = stepFlight(state, testerEngineCraft, 8);
     }
+    const atMinimum = stepFlight(state, testerEngineCraft, 8);
 
-    expect(state.actualThrustN).toBeCloseTo(1500, 6);
-    expect(state.throttlePercent).toBeCloseTo(25, 6);
+    expect(atMinimum.actualThrustN).toBeCloseTo(1500, 6);
+    expect(atMinimum.throttlePercent).toBeCloseTo(25, 6);
+    // From 1200 N, the ramp takes 0.075 s, followed by 0.025 s at 1500 N.
+    expect(state.fuelKg - atMinimum.fuelKg).toBeCloseTo(0.346875, 8);
   });
 
   it('keeps the minimum operating thrust floor even for tiny positive throttle commands (e.g. 1e-13) in Testers', () => {
@@ -195,8 +240,13 @@ describe('Seam 1: League physics — Testers', () => {
     // 1500 -> 1100 -> 700 -> 300 -> 0 N
     const shutdownSteps: number[] = [];
     for (let i = 0; i < 4; i++) {
+      const previous = state;
       state = stepFlight(state, testerEngineCraft, 0);
       shutdownSteps.push(Math.round(state.actualThrustN));
+      if (i === 3) {
+        // The last ramp from 300 N takes 0.075 s. The engine is off for the remaining 0.025 s.
+        expect(previous.fuelKg - state.fuelKg).toBeCloseTo(0.028125, 8);
+      }
     }
 
     expect(shutdownSteps).toEqual([1100, 700, 300, 0]);

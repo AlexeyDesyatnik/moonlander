@@ -131,7 +131,7 @@ describe('Seam 1: Autopilot tree evaluator and validator', () => {
       expect(result.rawThrottlePercent).toBeCloseTo(expectedValue, 9);
     }
 
-    // In Cadets/Engineers where maxThrustRateNPerS is null (instant), max_thrust_rate reports 0
+    // In Cadets and Pilots, maxThrustRateNPerS is null (instant), so max_thrust_rate reports 0.
     const cadetRateResult = evaluateAutopilotStep(
       {
         version: 1,

@@ -119,6 +119,25 @@ describe('Seam 1: Simulation core (Cadets)', () => {
     expect(afterLanding).toEqual(landedPowered);
   });
 
+  it('detects touchdown just before the step ends when thrust nearly balances lunar weight', () => {
+    const expectedTouchdownTimeS = 0.099999;
+    const descentSpeedMs = 0.99;
+    const accelDownMs2 = 1.02e-12;
+    const inertialMassKg = testCadetCraft.dryMassKg + testCadetCraft.initialFuelKg;
+    const thrustN = (testCadetCraft.gravityMs2 - accelDownMs2) * inertialMassKg;
+    const initial = createInitialFlightState(testCadetCraft, {
+      altitudeM:
+        descentSpeedMs * expectedTouchdownTimeS + 0.5 * accelDownMs2 * expectedTouchdownTimeS ** 2,
+      descentSpeedMs,
+    });
+
+    const landed = stepFlight(initial, testCadetCraft, (thrustN / testCadetCraft.maxThrustN) * 100);
+
+    expect(landed.outcome.kind).toBe('soft_landing');
+    expect(landed.altitudeM).toBe(0);
+    expect(landed.timeS).toBeCloseTo(expectedTouchdownTimeS, 8);
+  });
+
   it('records hard_crash when touchdown speed exceeds 5 m/s', () => {
     const initial = createInitialFlightState(testCadetCraft, {
       altitudeM: 0.5,

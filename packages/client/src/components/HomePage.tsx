@@ -73,7 +73,7 @@ export function HomePage({
                   }`}
                 >
                   {VICTORY_RANK_LABELS[bestResult.victoryRank]} ·{' '}
-                  {bestResult.efficiencyPercent.toFixed(1)}%
+                  {bestResult.efficiencyPercent.toFixed(2)}%
                 </span>
               </div>
             )}

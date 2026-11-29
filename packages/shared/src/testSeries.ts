@@ -55,7 +55,8 @@ function isEnergyAndDurationBalancedPairing(speedBandByAltitude: readonly number
   const highestAltWithCalmSpeed = speedBandByAltitude[HIGHEST_ALTITUDE_STRATUM_INDEX]! <= 1;
   // Upper-mid altitude (585–625 m) avoids the fastest speed band (15–17 m/s) for the same specific-energy cap.
   const upperMidAltWithoutMaxSpeed = speedBandByAltitude[SECOND_HIGHEST_ALTITUDE_STRATUM_INDEX]! <= 3;
-  // Lowest altitude (450–485 m) avoids the fastest speed band (15–17 m/s) so descent stays >= 25 s.
+  // The lowest altitude (450–485 m) avoids the fastest speed band (15–17 m/s) to give
+  // the autopilot more time during these shorter descents.
   const lowestAltNotTooShort = speedBandByAltitude[LOWEST_ALTITUDE_STRATUM_INDEX]! <= 3;
   return highestAltWithCalmSpeed && upperMidAltWithoutMaxSpeed && lowestAltNotTooShort;
 }
@@ -118,28 +119,16 @@ export function generateTestSeries(seed: string, league: League): readonly Initi
   return scenarios;
 }
 
-type BurnOutcome =
-  | { readonly kind: 'stopped_above'; readonly fuelBurnedKg: number }
-  | { readonly kind: 'hit_ground'; readonly fuelBurnedKg: number };
-
-function bisectRoot(
-  fn: (t: number) => number,
-  loStart: number,
-  hiStart: number,
-  increasing: boolean,
-): number {
-  let lo = loStart;
-  let hi = hiStart;
-  for (let i = 0; i < BISECTION_STEPS; i += 1) {
-    const mid = 0.5 * (lo + hi);
-    const val = fn(mid);
-    if (increasing ? val < 0 : val > 0) {
+function bisectRisingRoot(valueAt: (timeS: number) => number, lo: number, hi: number): number {
+  for (let i = 0; i < BISECTION_STEPS; i++) {
+    const mid = (lo + hi) / 2;
+    if (valueAt(mid) < 0) {
       lo = mid;
     } else {
       hi = mid;
     }
   }
-  return 0.5 * (lo + hi);
+  return (lo + hi) / 2;
 }
 
 function rampIntegral(tau: number, alpha: number): number {
@@ -148,7 +137,7 @@ function rampIntegral(tau: number, alpha: number): number {
     const u2 = u * u;
     return -tau * u2 * (1 / 3 + u2 / 5 + (u2 * u2) / 7);
   }
-  return tau * Math.log(1 - u * u) - 2 * tau + alpha * Math.log((1 + u) / (1 - u));
+  return tau * Math.log1p(-u * u) - 2 * tau + alpha * (Math.log1p(u) - Math.log1p(-u));
 }
 
 function constThrustIntegral(tau: number, massKg: number, massFlowKgPerS: number): number {
@@ -156,142 +145,137 @@ function constThrustIntegral(tau: number, massKg: number, massFlowKgPerS: number
   if (x < SMALL_SERIES_THRESHOLD) {
     return -tau * x * (0.5 + x / 6 + (x * x) / 12 + (x * x * x) / 20);
   }
-  return -tau - ((massKg - massFlowKgPerS * tau) / massFlowKgPerS) * Math.log(1 - x);
+  return -tau - ((massKg - massFlowKgPerS * tau) / massFlowKgPerS) * Math.log1p(-x);
 }
 
-function evaluateBurnFromIgnitionTime(
-  craft: CraftConfig,
-  initial: InitialConditions,
-  tIgn: number,
-  maxThrustN: number,
-): BurnOutcome {
-  const g = craft.gravityMs2;
-  const k = craft.specificFuelConsumptionKgPerNs;
+/** A maximum-rate ramp from zero followed by full thrust, parametrized by burn duration. */
+function createReferenceBurn(craft: CraftConfig) {
+  const initialMassKg = craft.dryMassKg + craft.initialFuelKg;
   const variableMass = craft.league === 'testers';
-  const constantTotalMassKg = craft.dryMassKg + craft.initialFuelKg;
+  const k = craft.specificFuelConsumptionKgPerNs;
+  const maxThrustN = craft.maxThrustN;
+  const rampRate = craft.maxThrustRateNPerS ?? 0;
+  const rampTimeS = rampRate > 0
+    ? Math.min(maxThrustN / rampRate, Math.sqrt((2 * craft.initialFuelKg) / (k * rampRate)))
+    : 0;
+  const rampFuelAt = (timeS: number) => (k * rampRate * timeS ** 2) / 2;
+  const fuelAfterRampKg = Math.max(0, craft.initialFuelKg - rampFuelAt(rampTimeS));
+  const holdMassKg = variableMass ? craft.dryMassKg + fuelAfterRampKg : initialMassKg;
+  const massFlowKgPerS = k * maxThrustN;
+  const maxDurationS = rampTimeS + fuelAfterRampKg / massFlowKgPerS;
+  const alpha = Math.sqrt((2 * initialMassKg) / (k * rampRate));
 
-  let h = Math.max(0, initial.altitudeM - initial.descentSpeedMs * tIgn - 0.5 * g * tIgn * tIgn);
-  let v = Math.max(0, initial.descentSpeedMs + g * tIgn);
-  let remainingFuelKg = craft.initialFuelKg;
+  const rampSpeedGainAt = (timeS: number) =>
+    variableMass
+      ? -Math.log1p(-rampFuelAt(timeS) / initialMassKg) / k
+      : (rampRate * timeS ** 2) / (2 * initialMassKg);
+  const rampDisplacementAt = (timeS: number) =>
+    variableMass
+      ? -rampIntegral(timeS, alpha) / k
+      : (rampRate * timeS ** 3) / (6 * initialMassKg);
+  const rampSpeedGainMs = rampSpeedGainAt(rampTimeS);
+  const rampDisplacementM = rampDisplacementAt(rampTimeS);
 
-  if (h <= EPSILON) {
-    return { kind: 'hit_ground', fuelBurnedKg: 0 };
+  const fuelBurnedAt = (durationS: number) =>
+    Math.min(
+      craft.initialFuelKg,
+      rampFuelAt(Math.min(durationS, rampTimeS)) + massFlowKgPerS * Math.max(0, durationS - rampTimeS),
+    );
+  return {
+    maxDurationS,
+    fuelBurnedAt,
+    thrustAccelerationAt(durationS: number) {
+      const thrustN = rampRate > 0 ? Math.min(maxThrustN, rampRate * durationS) : maxThrustN;
+      const massKg = variableMass ? initialMassKg - fuelBurnedAt(durationS) : initialMassKg;
+      return thrustN / massKg;
+    },
+    speedGainAt(durationS: number) {
+      if (durationS <= rampTimeS) {
+        return rampSpeedGainAt(durationS);
+      }
+      const holdS = durationS - rampTimeS;
+      const holdGainMs = variableMass
+        ? -Math.log1p(-(holdS * massFlowKgPerS) / holdMassKg) / k
+        : (maxThrustN * holdS) / holdMassKg;
+      return rampSpeedGainMs + holdGainMs;
+    },
+    thrustDisplacementAt(durationS: number) {
+      if (durationS <= rampTimeS) {
+        return rampDisplacementAt(durationS);
+      }
+      const holdS = durationS - rampTimeS;
+      const holdDisplacementM = variableMass
+        ? -constThrustIntegral(holdS, holdMassKg, massFlowKgPerS) / k
+        : (maxThrustN * holdS ** 2) / (2 * holdMassKg);
+      return rampDisplacementM + rampSpeedGainMs * holdS + holdDisplacementM;
+    },
+  };
+}
+
+function computeContinuousReferenceFuelKg(
+  craft: CraftConfig,
+  altitudeM: number,
+  descentSpeedMs: number,
+  speedLimitMs: number,
+): number {
+  const burn = createReferenceBurn(craft);
+  const g = craft.gravityMs2;
+  const maxDurationS = burn.maxDurationS;
+  if (g === 0) {
+    const speedExcessMs = descentSpeedMs - speedLimitMs;
+    if (burn.speedGainAt(maxDurationS) < speedExcessMs) {
+      return craft.initialFuelKg;
+    }
+    const durationS = bisectRisingRoot((t) => burn.speedGainAt(t) - speedExcessMs, 0, maxDurationS);
+    return descentSpeedMs * durationS - burn.thrustDisplacementAt(durationS) <= altitudeM
+      ? burn.fuelBurnedAt(durationS)
+      : craft.initialFuelKg;
   }
 
-  // Segment 2: linear thrust ramp from 0 to maxThrustN when maxThrustRateNPerS is finite
-  if (craft.maxThrustRateNPerS !== null && craft.maxThrustRateNPerS > 0) {
-    const r = craft.maxThrustRateNPerS;
-    const tauRamp = maxThrustN / r;
-    const tauFuel = Math.sqrt((2 * remainingFuelKg) / (k * r));
-    const tauEnd = Math.min(tauRamp, tauFuel);
-    const startMassKg = variableMass ? craft.dryMassKg + remainingFuelKg : constantTotalMassKg;
-    const alpha = Math.sqrt((2 * startMassKg) / (k * r));
-
-    const rampVelocity = (tau: number): number => {
-      if (!variableMass) {
-        return v + g * tau - (r * tau * tau) / (2 * startMassKg);
-      }
-      const u = tau / alpha;
-      if (u >= 1 - EPSILON) {
-        return Number.NEGATIVE_INFINITY;
-      }
-      return v + g * tau + (1 / k) * Math.log(1 - u * u);
-    };
-
-    const rampAltitude = (tau: number): number => {
-      if (!variableMass) {
-        return h - v * tau - 0.5 * g * tau * tau + (r * tau * tau * tau) / (6 * startMassKg);
-      }
-      if (tau / alpha >= 1 - EPSILON) {
-        return Number.POSITIVE_INFINITY;
-      }
-      return h - (v * tau + 0.5 * g * tau * tau + (1 / k) * rampIntegral(tau, alpha));
-    };
-
-    const tauHover = variableMass
-      ? k * g > EPSILON
-        ? (-r + Math.sqrt(r * r + 2 * k * g * g * r * startMassKg)) / (k * g * r)
-        : (startMassKg * g) / r
-      : (startMassKg * g) / r;
-
-    if (tauHover < tauEnd && rampVelocity(tauEnd) <= 0) {
-      const tauStop = bisectRoot(rampVelocity, tauHover, tauEnd, false);
-      if (rampAltitude(tauStop) > 0) {
-        return { kind: 'stopped_above', fuelBurnedKg: 0.5 * k * r * tauStop * tauStop };
-      }
-      const tauHit = bisectRoot(rampAltitude, 0, tauStop, false);
-      return { kind: 'hit_ground', fuelBurnedKg: 0.5 * k * r * tauHit * tauHit };
-    }
-
-    if (rampAltitude(tauEnd) <= 0) {
-      const tauHit = bisectRoot(rampAltitude, 0, tauEnd, false);
-      return { kind: 'hit_ground', fuelBurnedKg: 0.5 * k * r * tauHit * tauHit };
-    }
-
-    const burnedSeg2 = 0.5 * k * r * tauEnd * tauEnd;
-    h = rampAltitude(tauEnd);
-    v = rampVelocity(tauEnd);
-    remainingFuelKg = Math.max(0, remainingFuelKg - burnedSeg2);
-  }
-
-  // Segment 3: constant full thrust maxThrustN until v = 0, h = 0, or fuel exhausted
-  if (remainingFuelKg <= EPSILON) {
-    return { kind: 'hit_ground', fuelBurnedKg: craft.initialFuelKg };
-  }
-
-  const massFlow = k * maxThrustN;
-  const tauFuel3 = remainingFuelKg / massFlow;
-  const startMass3 = variableMass ? craft.dryMassKg + remainingFuelKg : constantTotalMassKg;
-  const exhaustVelocity = 1 / k;
-  const burnedBeforeSeg3 = craft.initialFuelKg - remainingFuelKg;
-
-  const constVelocity = (tau: number): number => {
-    if (!variableMass) {
-      return v + (g - maxThrustN / startMass3) * tau;
-    }
-    const x = (massFlow * tau) / startMass3;
-    if (x >= 1 - EPSILON) {
-      return Number.NEGATIVE_INFINITY;
-    }
-    return v + g * tau + exhaustVelocity * Math.log(1 - x);
+  // With a fixed fuel burn, the latest possible max-thrust profile maximizes the
+  // distance fallen by the time the craft reaches the allowed touchdown speed.
+  // The velocity equation gives that total time as (v_limit - v_initial + gain) / g.
+  const coastTimeAt = (t: number) => (speedLimitMs - descentSpeedMs + burn.speedGainAt(t)) / g - t;
+  const distancePastGroundAt = (t: number) => {
+    const gravityOnlySpeed = speedLimitMs + burn.speedGainAt(t);
+    const fallingDistanceM =
+      ((gravityOnlySpeed - descentSpeedMs) * (gravityOnlySpeed + descentSpeedMs)) / (2 * g);
+    return fallingDistanceM - burn.thrustDisplacementAt(t) - altitudeM;
   };
 
-  const constAltitude = (tau: number): number => {
-    if (!variableMass) {
-      return h - v * tau - 0.5 * (g - maxThrustN / startMass3) * tau * tau;
+  // Coast time decreases below lunar weight and increases above it. On either
+  // interval with nonnegative coast time, distance at the speed limit increases with fuel.
+  const accelUpAt = (t: number) => burn.thrustAccelerationAt(t) - g;
+  let hoverTimeS = 0;
+  if (accelUpAt(0) < 0) {
+    hoverTimeS = accelUpAt(maxDurationS) < 0
+      ? maxDurationS
+      : bisectRisingRoot(accelUpAt, 0, maxDurationS);
+  }
+  const coastAtHoverS = coastTimeAt(hoverTimeS);
+  if (hoverTimeS > 0 && coastTimeAt(0) >= 0) {
+    const hi = coastAtHoverS >= 0
+      ? hoverTimeS
+      : bisectRisingRoot((t) => -coastTimeAt(t), 0, hoverTimeS);
+    if (distancePastGroundAt(hi) >= 0) {
+      return burn.fuelBurnedAt(bisectRisingRoot(distancePastGroundAt, 0, hi));
     }
-    if ((massFlow * tau) / startMass3 >= 1 - EPSILON) {
-      return Number.POSITIVE_INFINITY;
+  }
+
+  if (coastTimeAt(maxDurationS) >= 0 && distancePastGroundAt(maxDurationS) >= 0) {
+    const lo = coastAtHoverS >= 0
+      ? hoverTimeS
+      : bisectRisingRoot(coastTimeAt, hoverTimeS, maxDurationS);
+    if (distancePastGroundAt(lo) <= 0) {
+      return burn.fuelBurnedAt(bisectRisingRoot(distancePastGroundAt, lo, maxDurationS));
     }
-    return h - (v * tau + 0.5 * g * tau * tau + exhaustVelocity * constThrustIntegral(tau, startMass3, massFlow));
-  };
-
-  const stopsBeforeFuelOut = constVelocity(tauFuel3) <= 0;
-  let tauCheck = tauFuel3;
-  if (stopsBeforeFuelOut) {
-    const hoverStart =
-      variableMass && maxThrustN < startMass3 * g
-        ? Math.min(tauFuel3, (startMass3 - maxThrustN / g) / massFlow)
-        : 0;
-    tauCheck = bisectRoot(constVelocity, hoverStart, tauFuel3, false);
   }
-
-  if (constAltitude(tauCheck) <= 0) {
-    const tauHit = bisectRoot(constAltitude, 0, tauCheck, false);
-    return { kind: 'hit_ground', fuelBurnedKg: burnedBeforeSeg3 + massFlow * tauHit };
-  }
-
-  if (stopsBeforeFuelOut) {
-    return { kind: 'stopped_above', fuelBurnedKg: burnedBeforeSeg3 + massFlow * tauCheck };
-  }
-
-  return { kind: 'hit_ground', fuelBurnedKg: craft.initialFuelKg };
+  return craft.initialFuelKg;
 }
 
 /**
- * Computes the theoretical minimum fuel consumption (kg) for an optimal single-impulse
- * maximum-thrust braking maneuver from `initial` to zero speed at `h = 0`, honoring
- * the League's physics (constant vs variable mass and finite thrust ramp rate).
+ * Fuel for a continuous-time reference landing at the League's speed limit.
+ * The reference can start maximum braking between simulation ticks.
  */
 export function computeReferenceFuelKg(craft: CraftConfig, initial: InitialConditions): number {
   if (
@@ -303,76 +287,44 @@ export function computeReferenceFuelKg(craft: CraftConfig, initial: InitialCondi
     return 0;
   }
 
-  // Continuous bang-bang braking switches between 0% (off, allowed even with minThrottlePercent > 0) and 100% thrust.
-  const maxThrustN = craft.maxThrustN;
   const g = craft.gravityMs2;
-  const k = craft.specificFuelConsumptionKgPerNs;
+  const speedLimitMs = craft.softLandingMaxSpeedMs;
+  const excessSpeedSquared = initial.descentSpeedMs ** 2 + 2 * g * initial.altitudeM - speedLimitMs ** 2;
+  if (excessSpeedSquared <= 0 || (g === 0 && initial.descentSpeedMs <= 0)) {
+    return 0;
+  }
+  if (craft.maxThrustRateNPerS === 0) {
+    return craft.initialFuelKg;
+  }
 
-  // Closed-form exact solution for constant-mass instant-thrust leagues (cadets & engineers)
+  // With constant mass and instant thrust, each meter braked removes 2*F/m
+  // from the squared touchdown speed, regardless of when the burn starts.
   if (craft.league !== 'testers' && craft.maxThrustRateNPerS === null) {
-    const totalMassKg = craft.dryMassKg + craft.initialFuelKg;
-    const accelUpMs2 = maxThrustN / totalMassKg - g;
-
-    if (accelUpMs2 <= EPSILON) {
-      const accelDownMs2 = g - maxThrustN / totalMassKg;
-      const tHit =
-        accelDownMs2 <= EPSILON
-          ? initial.descentSpeedMs > 0
-            ? initial.altitudeM / initial.descentSpeedMs
-            : 0
-          : (-initial.descentSpeedMs +
-              Math.sqrt(Math.max(0, initial.descentSpeedMs ** 2 + 2 * accelDownMs2 * initial.altitudeM))) /
-            accelDownMs2;
-      return Math.min(craft.initialFuelKg, Math.max(0, maxThrustN * k * tHit));
+    const accelFromThrust = craft.maxThrustN / (craft.dryMassKg + craft.initialFuelKg);
+    const brakingDistanceM = excessSpeedSquared / (2 * accelFromThrust);
+    const availableDistanceM = initial.descentSpeedMs < 0
+      ? initial.altitudeM + initial.descentSpeedMs ** 2 / (2 * g)
+      : initial.altitudeM;
+    const ignitionSpeedSquared = speedLimitMs ** 2 + 2 * (accelFromThrust - g) * brakingDistanceM;
+    if (brakingDistanceM > availableDistanceM || ignitionSpeedSquared < 0) {
+      return craft.initialFuelKg;
     }
-
-    if (
-      initial.descentSpeedMs > 0 &&
-      (initial.descentSpeedMs * initial.descentSpeedMs) / (2 * accelUpMs2) >= initial.altitudeM
-    ) {
-      const touchdownSpeed = Math.sqrt(
-        Math.max(0, initial.descentSpeedMs ** 2 - 2 * accelUpMs2 * initial.altitudeM),
-      );
-      const burnTimeS = (initial.descentSpeedMs - touchdownSpeed) / accelUpMs2;
-      return Math.min(craft.initialFuelKg, Math.max(0, maxThrustN * k * burnTimeS));
-    }
-
-    const ignitionSpeed = Math.sqrt(
-      (accelUpMs2 / (accelUpMs2 + g)) *
-        (initial.descentSpeedMs ** 2 + 2 * g * initial.altitudeM),
-    );
-    const burnTimeS = ignitionSpeed / accelUpMs2;
-    return Math.min(craft.initialFuelKg, Math.max(0, maxThrustN * k * burnTimeS));
+    const averageSpeedMs = (Math.sqrt(ignitionSpeedSquared) + speedLimitMs) / 2;
+    const burnTimeS = brakingDistanceM / averageSpeedMs;
+    return Math.min(craft.initialFuelKg, craft.maxThrustN * craft.specificFuelConsumptionKgPerNs * burnTimeS);
   }
 
-  // General optimal ignition-time bisection for variable mass and/or finite thrust ramp
-  const tMin = initial.descentSpeedMs < 0 ? -initial.descentSpeedMs / g : 0;
-  const tFreeFallImpact =
-    (-initial.descentSpeedMs +
-      Math.sqrt(Math.max(0, initial.descentSpeedMs ** 2 + 2 * g * initial.altitudeM))) /
-    g;
-
-  const immediate = evaluateBurnFromIgnitionTime(craft, initial, tMin, maxThrustN);
-  if (immediate.kind === 'hit_ground') {
-    return Math.min(craft.initialFuelKg, Math.max(0, immediate.fuelBurnedKg));
-  }
-
-  let lo = tMin;
-  let hi = tFreeFallImpact;
-  for (let i = 0; i < BISECTION_STEPS; i += 1) {
-    const mid = 0.5 * (lo + hi);
-    const outcome = evaluateBurnFromIgnitionTime(craft, initial, mid, maxThrustN);
-    if (outcome.kind === 'stopped_above') {
-      lo = mid;
-    } else {
-      hi = mid;
-    }
-  }
-
-  const optimal = evaluateBurnFromIgnitionTime(craft, initial, hi, maxThrustN);
-  return Math.min(craft.initialFuelKg, Math.max(0, optimal.fuelBurnedKg));
+  // A climb under gravity ends at rest at its apex. The optimal descent can coast to it.
+  const altitudeAtDescentStartM = initial.descentSpeedMs < 0
+    ? initial.altitudeM + initial.descentSpeedMs ** 2 / (2 * g)
+    : initial.altitudeM;
+  return computeContinuousReferenceFuelKg(
+    craft,
+    altitudeAtDescentStartM,
+    Math.max(0, initial.descentSpeedMs),
+    speedLimitMs,
+  );
 }
-
 /**
  * Computes normalized Landing Efficiency (0–100%, rounded to 2 decimals) as
  * `referenceFuelKg / actualFuelBurnedKg * 100`.

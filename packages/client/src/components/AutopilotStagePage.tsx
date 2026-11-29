@@ -180,7 +180,7 @@ export function AutopilotStagePage({
               }`}
               title={`Ваш лучший сохранённый результат: ${VICTORY_RANK_LABELS[bestResult.victoryRank]}`}
             >
-              {VICTORY_RANK_LABELS[bestResult.victoryRank]} · {bestResult.efficiencyPercent.toFixed(1)}%
+              {VICTORY_RANK_LABELS[bestResult.victoryRank]} · {bestResult.efficiencyPercent.toFixed(2)}%
             </span>
           )}
           <button

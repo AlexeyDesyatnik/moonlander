@@ -218,9 +218,9 @@ export function TestSeriesResultModal({
     const efficiencyReadout = (
       <>
         <div className="metric-label">КПД посадки</div>
-        <div className="metric-value metric-value--ok">{result.efficiencyPercent.toFixed(1)}%</div>
+        <div className="metric-value metric-value--ok">{result.efficiencyPercent.toFixed(2)}%</div>
         <div className="metric-sub">
-          Эталон серии: {result.totalReferenceFuelKg.toFixed(1)} кг
+          Идеальный расход при допустимой скорости касания — {result.totalReferenceFuelKg.toFixed(1)} кг за серию
         </div>
       </>
     );
@@ -313,7 +313,7 @@ export function TestSeriesResultModal({
             <div className="ts-callout ts-callout--info">
               Ваш лучший сохранённый результат в лиге «{leagueName}» не перезаписан:{' '}
               <strong>{VICTORY_RANK_LABELS[bestResult.victoryRank]}</strong> · КПД{' '}
-              <strong>{bestResult.efficiencyPercent.toFixed(1)}%</strong>.
+              <strong>{bestResult.efficiencyPercent.toFixed(2)}%</strong>.
             </div>
           )}
 
@@ -409,7 +409,7 @@ export function TestSeriesResultModal({
           <div className="ts-callout ts-callout--info">
             Ваш предыдущий лучший зачёт в лиге «{leagueName}» сохранён:{' '}
             <strong>{VICTORY_RANK_LABELS[bestResult.victoryRank]}</strong> · КПД{' '}
-            <strong>{bestResult.efficiencyPercent.toFixed(1)}%</strong>.
+            <strong>{bestResult.efficiencyPercent.toFixed(2)}%</strong>.
           </div>
         )}
 
