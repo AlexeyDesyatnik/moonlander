@@ -102,6 +102,7 @@ export function AutopilotStagePage({
     initialDraft.isPersisted ? formatClockTime(initialDraft.updatedAtIso) : '',
   );
   const [showPassport, setShowPassport] = useState<boolean>(false);
+  const [pendingConfirm, setPendingConfirm] = useState<'clear' | 'starter' | null>(null);
   const [activeInputHint, setActiveInputHint] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -143,15 +144,15 @@ export function AutopilotStagePage({
     [persistDraft],
   );
 
-  const handleResetToStarter = useCallback(
-    () => applyProgramTemplate(createStarterScaffoldProgram()),
-    [applyProgramTemplate],
-  );
+  const handleResetToStarter = useCallback(() => {
+    setPendingConfirm(null);
+    applyProgramTemplate(createStarterScaffoldProgram());
+  }, [applyProgramTemplate]);
 
-  const handleClearWorkspace = useCallback(
-    () => applyProgramTemplate(EMPTY_PROGRAM),
-    [applyProgramTemplate],
-  );
+  const handleClearWorkspace = useCallback(() => {
+    setPendingConfirm(null);
+    applyProgramTemplate(EMPTY_PROGRAM);
+  }, [applyProgramTemplate]);
 
   const handleSubmitSeries = useCallback(async () => {
     if (!extraction.valid || isSubmitting) {
@@ -257,22 +258,46 @@ export function AutopilotStagePage({
               </span>
             </div>
             <div className="constructor-actions">
-              <button
-                type="button"
-                className="btn btn--secondary btn--small"
-                onClick={handleResetToStarter}
-                title="Загрузить стартовый шаблон автопилота для текущей лиги"
-              >
-                Базовый шаблон
-              </button>
-              <button
-                type="button"
-                className="btn btn--secondary btn--small"
-                onClick={handleClearWorkspace}
-                title="Очистить рабочую область конструктора"
-              >
-                Очистить
-              </button>
+              {pendingConfirm ? (
+                <div className="inline-confirm" role="group" aria-label="Подтверждение действия">
+                  <span className="inline-confirm-text">
+                    {pendingConfirm === 'clear' ? 'Точно очистить?' : 'Заменить шаблоном?'}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn--danger btn--small"
+                    onClick={pendingConfirm === 'clear' ? handleClearWorkspace : handleResetToStarter}
+                  >
+                    Да
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--small"
+                    onClick={() => setPendingConfirm(null)}
+                  >
+                    Отмена
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--small"
+                    onClick={() => setPendingConfirm('starter')}
+                    title="Загрузить стартовый шаблон автопилота для текущей лиги"
+                  >
+                    Базовый шаблон
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--small"
+                    onClick={() => setPendingConfirm('clear')}
+                    title="Очистить рабочую область конструктора"
+                  >
+                    Очистить
+                  </button>
+                </>
+              )}
             </div>
           </div>
 

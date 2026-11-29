@@ -72,6 +72,8 @@ export function TeacherPage() {
   const [editingTeamId, setEditingTeamId] = useState<number | null>(null);
   const [editingName, setEditingName] = useState<string>('');
   const [moderatingTeamId, setModeratingTeamId] = useState<number | null>(null);
+  const [confirmCloseSessionId, setConfirmCloseSessionId] = useState<number | null>(null);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -427,7 +429,23 @@ export function TeacherPage() {
                           className={selected ? 'teacher-session-row--selected' : undefined}
                         >
                           <td>
-                            <code className="session-code">{session.code}</code>
+                            <div className="session-code-cell">
+                              <code className="session-code">{session.code}</code>
+                              <button
+                                type="button"
+                                className="btn btn--ghost btn--small"
+                                onClick={() => {
+                                  void navigator.clipboard?.writeText(session.code);
+                                  setCopiedCode(session.code);
+                                  window.setTimeout(() => {
+                                    setCopiedCode((curr) => (curr === session.code ? null : curr));
+                                  }, 1800);
+                                }}
+                                title="Скопировать код сессии урока"
+                              >
+                                {copiedCode === session.code ? 'Скопировано' : 'Копировать'}
+                              </button>
+                            </div>
                           </td>
                           <td>{session.title}</td>
                           <td>{session.teamCount}</td>
@@ -463,18 +481,47 @@ export function TeacherPage() {
                               >
                                 CSV урока
                               </button>
-                              <button
-                                type="button"
-                                className={`btn btn--small ${session.active ? 'btn--amber' : 'btn--secondary'}`}
-                                onClick={() => void handleToggleSession(session)}
-                                title={
-                                  session.active
-                                    ? 'Закрыть вход и приём зачётных попыток'
-                                    : 'Открыть сессию урока заново'
-                                }
-                              >
-                                {session.active ? 'Завершить урок' : 'Открыть урок'}
-                              </button>
+                              {session.active && confirmCloseSessionId === session.id ? (
+                                <div className="inline-confirm" role="group" aria-label="Подтвердить завершение урока">
+                                  <span className="inline-confirm-text">Завершить?</span>
+                                  <button
+                                    type="button"
+                                    className="btn btn--danger btn--small"
+                                    onClick={() => {
+                                      setConfirmCloseSessionId(null);
+                                      void handleToggleSession(session);
+                                    }}
+                                  >
+                                    Да
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn--secondary btn--small"
+                                    onClick={() => setConfirmCloseSessionId(null)}
+                                  >
+                                    Отмена
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className={`btn btn--small ${session.active ? 'btn--amber' : 'btn--secondary'}`}
+                                  onClick={() => {
+                                    if (session.active) {
+                                      setConfirmCloseSessionId(session.id);
+                                    } else {
+                                      void handleToggleSession(session);
+                                    }
+                                  }}
+                                  title={
+                                    session.active
+                                      ? 'Закрыть вход и приём зачётных попыток'
+                                      : 'Открыть сессию урока заново'
+                                  }
+                                >
+                                  {session.active ? 'Завершить урок' : 'Открыть урок'}
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>

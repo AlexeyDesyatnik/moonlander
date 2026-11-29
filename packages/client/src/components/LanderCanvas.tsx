@@ -425,6 +425,7 @@ export function LanderCanvas({
     <canvas
       ref={canvasRef}
       className="scene-canvas"
+      role="img"
       aria-label="Анимация спуска посадочного модуля над поверхностью Луны"
     />
   );

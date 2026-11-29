@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import {
   ALTITUDE_CEILING_MULTIPLIER,
   LEAGUE_DESCRIPTORS,
@@ -169,11 +169,61 @@ export function TestSeriesResultModal({
     }
   };
 
+  const modalRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    modalRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key === 'Tab' && modalRef.current) {
+        const focusable = modalRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusable.length === 0) {
+          return;
+        }
+        const first = focusable[0]!;
+        const last = focusable[focusable.length - 1]!;
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      previouslyFocused?.focus?.();
+    };
+  }, [onClose]);
+
+  const handleBackdropClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.target === event.currentTarget) {
+      onClose();
+    }
+  };
+
   if (result.passed) {
     const isReturnRank = result.victoryRank === 'return_to_earth';
     return (
-      <div className="ts-modal-backdrop" role="dialog" aria-modal="true" aria-label="Итоги испытательной серии">
-        <section className="ts-modal">
+      <div
+        className="ts-modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Итоги испытательной серии"
+        onClick={handleBackdropClick}
+      >
+        <section className="ts-modal" ref={modalRef} tabIndex={-1}>
           <header className="ts-modal-header">
             <div>
               <div className="badge-row">
@@ -225,7 +275,7 @@ export function TestSeriesResultModal({
           <div className="ts-metrics-grid">
             <div className="metric-card">
               <div className="metric-label">КПД посадки</div>
-              <div className="metric-value metric-value--good">{result.efficiencyPercent.toFixed(1)}%</div>
+              <div className="metric-value metric-value--ok">{result.efficiencyPercent.toFixed(1)}%</div>
               <div className="metric-sub">
                 Эталон серии: {result.totalReferenceFuelKg.toFixed(1)} кг
               </div>
@@ -309,8 +359,14 @@ export function TestSeriesResultModal({
     : failedScenario.finalState;
 
   return (
-    <div className="ts-modal-backdrop" role="dialog" aria-modal="true" aria-label="Разбор ошибки испытательной серии">
-      <section className="ts-modal ts-modal--wide">
+    <div
+      className="ts-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Разбор ошибки испытательной серии"
+      onClick={handleBackdropClick}
+    >
+      <section className="ts-modal ts-modal--wide" ref={modalRef} tabIndex={-1}>
         <header className="ts-modal-header">
           <div>
             <div className="badge-row">

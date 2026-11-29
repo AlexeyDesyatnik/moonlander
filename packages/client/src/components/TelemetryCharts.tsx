@@ -272,7 +272,7 @@ function TelemetryChart({
 
   return (
     <div className="chart-slot">
-      <canvas ref={canvasRef} className="chart-canvas" aria-label={title} />
+      <canvas ref={canvasRef} className="chart-canvas" role="img" aria-label={title} />
     </div>
   );
 }

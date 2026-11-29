@@ -344,6 +344,7 @@ export function EarthMoonLink({
       <canvas
         ref={canvasRef}
         className="earth-moon-link-canvas"
+        role="img"
         aria-label="Линия радиосвязи Земля — Луна (384 400 км) с движущимися пакетами команд и телеметрии"
       />
     </div>
