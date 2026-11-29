@@ -10,6 +10,7 @@ import {
   type ComparisonOperator,
   type LogicalOperator,
 } from '@moonlander/shared';
+import type { CanvasTheme } from '../utils/canvas.js';
 
 export interface OptionMeta<T extends string> {
   readonly id: T;
@@ -165,78 +166,53 @@ class MoonlanderNumberField extends Blockly.FieldNumber {
   }
 }
 
-export const MOONLANDER_BLOCKLY_THEME = Blockly.Theme.defineTheme('moonlander-dark', {
-  name: 'moonlander-dark',
-  base: Blockly.Themes.Classic,
-  blockStyles: {
-    logic_blocks: {
-      colourPrimary: '#2563eb',
-      colourSecondary: '#1d4ed8',
-      colourTertiary: '#60a5fa',
+export function createMoonlanderBlocklyTheme(theme: CanvasTheme): Blockly.Theme {
+  const blockStyle = (fill: string, outline: string) => ({
+    colourPrimary: fill,
+    colourSecondary: theme.bgSurface,
+    colourTertiary: outline,
+  });
+  return Blockly.Theme.defineTheme('moonlander', {
+    name: 'moonlander',
+    base: Blockly.Themes.Classic,
+    blockStyles: {
+      logic_blocks: blockStyle(theme.bgSurfaceHover, theme.textMuted),
+      control_blocks: blockStyle(theme.bgSurfaceHover, theme.accentAmber),
+      sensor_blocks: blockStyle(theme.bgSurface, theme.accentTelemetry),
+      constant_blocks: blockStyle(theme.bgConsole, theme.textMuted),
+      math_blocks: blockStyle(theme.bgSurface, theme.textMuted),
+      formula_blocks: blockStyle(theme.bgSurfaceHover, theme.accentTelemetry),
+      variable_blocks: blockStyle(theme.bgSurfaceHover, theme.textSecondary),
+      memory_blocks: blockStyle(theme.bgConsole, theme.textSecondary),
     },
-    control_blocks: {
-      colourPrimary: '#d97706',
-      colourSecondary: '#b45309',
-      colourTertiary: '#fbbf24',
+    categoryStyles: {
+      control_category: { colour: theme.accentAmber },
+      logic_category: { colour: theme.textMuted },
+      sensor_category: { colour: theme.accentTelemetry },
+      constant_category: { colour: theme.borderStrong },
+      math_category: { colour: theme.textMuted },
+      variables_category: { colour: theme.textSecondary },
     },
-    sensor_blocks: {
-      colourPrimary: '#0891b2',
-      colourSecondary: '#0e7490',
-      colourTertiary: '#22d3ee',
+    componentStyles: {
+      workspaceBackgroundColour: theme.bgVoid,
+      toolboxBackgroundColour: theme.bgConsole,
+      toolboxForegroundColour: theme.textPrimary,
+      flyoutBackgroundColour: theme.bgSurface,
+      flyoutForegroundColour: theme.textPrimary,
+      flyoutOpacity: 0.96,
+      scrollbarColour: theme.borderStrong,
+      scrollbarOpacity: 0.75,
+      insertionMarkerColour: theme.accentTelemetry,
+      insertionMarkerOpacity: 0.45,
+      cursorColour: theme.accentTelemetry,
     },
-    constant_blocks: {
-      colourPrimary: '#059669',
-      colourSecondary: '#047857',
-      colourTertiary: '#34d399',
+    fontStyle: {
+      family: theme.fontSans,
+      weight: '600',
+      size: 12,
     },
-    math_blocks: {
-      colourPrimary: '#7c3aed',
-      colourSecondary: '#6d28d9',
-      colourTertiary: '#a78bfa',
-    },
-    formula_blocks: {
-      colourPrimary: '#9333ea',
-      colourSecondary: '#7e22ce',
-      colourTertiary: '#d8b4fe',
-    },
-    variable_blocks: {
-      colourPrimary: '#db2777',
-      colourSecondary: '#be185d',
-      colourTertiary: '#f472b6',
-    },
-    memory_blocks: {
-      colourPrimary: '#4f46e5',
-      colourSecondary: '#4338ca',
-      colourTertiary: '#818cf8',
-    },
-  },
-  categoryStyles: {
-    control_category: { colour: '#d97706' },
-    logic_category: { colour: '#2563eb' },
-    sensor_category: { colour: '#0891b2' },
-    constant_category: { colour: '#059669' },
-    math_category: { colour: '#7c3aed' },
-    variables_category: { colour: '#4f46e5' },
-  },
-  componentStyles: {
-    workspaceBackgroundColour: '#080d18',
-    toolboxBackgroundColour: '#0f1729',
-    toolboxForegroundColour: '#eef3ff',
-    flyoutBackgroundColour: '#131e35',
-    flyoutForegroundColour: '#eef3ff',
-    flyoutOpacity: 0.96,
-    scrollbarColour: '#334a75',
-    scrollbarOpacity: 0.75,
-    insertionMarkerColour: '#22d3ee',
-    insertionMarkerOpacity: 0.45,
-    cursorColour: '#22d3ee',
-  },
-  fontStyle: {
-    family: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif',
-    weight: '600',
-    size: 12,
-  },
-});
+  });
+}
 
 export function ensureMoonlanderBlocksRegistered(): void {
   if (blocksRegistered) {

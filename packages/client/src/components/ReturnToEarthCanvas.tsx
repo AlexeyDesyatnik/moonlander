@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { EARTH_MOON_DISTANCE_KM } from '@moonlander/shared';
-import { prepareHiDpiCanvas } from '../utils/canvas.js';
+import { drawLanderSilhouette, prepareHiDpiCanvas, readCanvasTheme } from '../utils/canvas.js';
 
 const ANIMATION_DURATION_S = 6.0;
 const IGNITION_START_S = 0.85;
@@ -54,114 +54,6 @@ const RETURN_STARS: ReadonlyArray<readonly [number, number, number]> = [
   [0.93, 0.28, 1.2],
 ];
 
-function drawLanderSilhouette(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  angleRad: number,
-  scale: number,
-  thrustFactor: number,
-  elapsedS: number,
-  alpha: number,
-): void {
-  if (alpha <= 0.005) {
-    return;
-  }
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.translate(x, y);
-  ctx.rotate(angleRad);
-  ctx.scale(scale, scale);
-
-  const bodyBottomY = -14;
-
-  // Engine exhaust plume
-  if (thrustFactor > 0.02) {
-    const flicker = 0.9 + 0.2 * Math.abs(Math.sin(elapsedS * 44));
-    const plumeLength = thrustFactor * 72 * flicker;
-    const nozzleY = bodyBottomY + 5;
-
-    const grad = ctx.createLinearGradient(0, nozzleY, 0, nozzleY + plumeLength);
-    grad.addColorStop(0, 'rgba(255, 248, 210, 0.98)');
-    grad.addColorStop(0.35, 'rgba(249, 115, 22, 0.88)');
-    grad.addColorStop(1, 'rgba(239, 68, 68, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.moveTo(-7, nozzleY);
-    ctx.lineTo(7, nozzleY);
-    ctx.lineTo(0, nozzleY + plumeLength);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-    ctx.beginPath();
-    ctx.moveTo(-3.5, nozzleY);
-    ctx.lineTo(3.5, nozzleY);
-    ctx.lineTo(0, nozzleY + plumeLength * 0.45);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  // Legs & pads
-  ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.moveTo(-13, bodyBottomY - 2);
-  ctx.lineTo(-24, 0);
-  ctx.moveTo(13, bodyBottomY - 2);
-  ctx.lineTo(24, 0);
-  ctx.stroke();
-
-  ctx.strokeStyle = '#f8fafc';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(-29, 0);
-  ctx.lineTo(-19, 0);
-  ctx.moveTo(19, 0);
-  ctx.lineTo(29, 0);
-  ctx.stroke();
-
-  // Nozzle
-  ctx.fillStyle = '#64748b';
-  ctx.beginPath();
-  ctx.moveTo(-6, bodyBottomY);
-  ctx.lineTo(6, bodyBottomY);
-  ctx.lineTo(9, bodyBottomY + 6);
-  ctx.lineTo(-9, bodyBottomY + 6);
-  ctx.closePath();
-  ctx.fill();
-
-  // Descent stage
-  ctx.fillStyle = '#d97706';
-  ctx.strokeStyle = '#fde68a';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.roundRect(-16, bodyBottomY - 14, 32, 14, 3);
-  ctx.fill();
-  ctx.stroke();
-
-  // Ascent cabin
-  ctx.fillStyle = '#e2e8f0';
-  ctx.strokeStyle = '#94a3b8';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(-13, bodyBottomY - 14);
-  ctx.lineTo(-9, bodyBottomY - 30);
-  ctx.lineTo(9, bodyBottomY - 30);
-  ctx.lineTo(13, bodyBottomY - 14);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Cabin viewport
-  ctx.fillStyle = '#38bdf8';
-  ctx.beginPath();
-  ctx.roundRect(-6, bodyBottomY - 25, 12, 6, 2);
-  ctx.fill();
-
-  ctx.restore();
-}
-
 export function ReturnToEarthCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [resizeTick, setResizeTick] = useState(0);
@@ -181,6 +73,7 @@ export function ReturnToEarthCanvas() {
     if (!canvas) {
       return;
     }
+    const theme = readCanvasTheme();
     let rafId = 0;
     let startTimestampMs: number | null = null;
 
@@ -195,17 +88,12 @@ export function ReturnToEarthCanvas() {
       }
       const { ctx, width, height } = prepared;
 
-      // Deep space gradient
-      const sky = ctx.createLinearGradient(0, 0, width, height);
-      sky.addColorStop(0, '#040814');
-      sky.addColorStop(0.65, '#0b142a');
-      sky.addColorStop(1, '#121f3b');
-      ctx.fillStyle = sky;
+      ctx.fillStyle = theme.bgVoid;
       ctx.fillRect(0, 0, width, height);
 
       // Stars
+      ctx.fillStyle = theme.textMuted;
       for (const [sx, sy, r] of RETURN_STARS) {
-        ctx.fillStyle = 'rgba(226, 238, 255, 0.78)';
         ctx.beginPath();
         ctx.arc(sx * width, sy * height, r, 0, Math.PI * 2);
         ctx.fill();
@@ -216,32 +104,13 @@ export function ReturnToEarthCanvas() {
       const earthY = height * 0.25;
       const earthR = Math.min(34, Math.max(22, height * 0.13));
 
-      const halo = ctx.createRadialGradient(earthX, earthY, earthR * 0.75, earthX, earthY, earthR * 2.1);
-      halo.addColorStop(0, 'rgba(56, 189, 248, 0.45)');
-      halo.addColorStop(1, 'rgba(56, 189, 248, 0)');
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(earthX, earthY, earthR * 2.1, 0, Math.PI * 2);
-      ctx.fill();
-
-      const globe = ctx.createRadialGradient(
-        earthX - earthR * 0.3,
-        earthY - earthR * 0.3,
-        earthR * 0.15,
-        earthX,
-        earthY,
-        earthR,
-      );
-      globe.addColorStop(0, '#7dd3fc');
-      globe.addColorStop(0.45, '#0284c7');
-      globe.addColorStop(1, '#1e3a8a');
-      ctx.fillStyle = globe;
+      ctx.fillStyle = theme.accentTelemetry;
       ctx.beginPath();
       ctx.arc(earthX, earthY, earthR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Continents & cloud wisps
-      ctx.fillStyle = 'rgba(52, 211, 153, 0.65)';
+      // Continents
+      ctx.fillStyle = theme.bgConsole;
       ctx.beginPath();
       ctx.ellipse(earthX - earthR * 0.25, earthY - earthR * 0.1, earthR * 0.32, earthR * 0.2, -0.4, 0, Math.PI * 2);
       ctx.fill();
@@ -249,26 +118,26 @@ export function ReturnToEarthCanvas() {
       ctx.ellipse(earthX + earthR * 0.24, earthY + earthR * 0.18, earthR * 0.24, earthR * 0.16, 0.5, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#bae6fd';
-      ctx.font = '600 11px system-ui, sans-serif';
+      ctx.fillStyle = theme.accentTelemetry;
+      ctx.font = `600 11px ${theme.fontMono}`;
       ctx.textAlign = 'center';
       ctx.fillText(`Земля · ${EARTH_MOON_DISTANCE_KM.toLocaleString('ru-RU')} км`, earthX, earthY + earthR + 15);
 
       // Lunar surface & launch pad at lower left
       const groundY = height - 40;
       const padX = width * 0.2;
-      ctx.fillStyle = '#334155';
+      ctx.fillStyle = theme.bgConsole;
       ctx.fillRect(0, groundY, width, height - groundY);
-      ctx.strokeStyle = '#64748b';
+      ctx.strokeStyle = theme.borderStrong;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(0, groundY);
       ctx.lineTo(width, groundY);
       ctx.stroke();
 
-      ctx.fillStyle = '#475569';
+      ctx.fillStyle = theme.textMuted;
       ctx.fillRect(padX - 46, groundY - 4, 92, 6);
-      ctx.fillStyle = '#22c55e';
+      ctx.fillStyle = theme.statusOk;
       ctx.fillRect(padX - 42, groundY - 6, 8, 4);
       ctx.fillRect(padX + 34, groundY - 6, 8, 4);
 
@@ -282,7 +151,8 @@ export function ReturnToEarthCanvas() {
       const s = tau === 0 ? 0 : Math.pow(tau, 2.1) * (1.7 - 0.7 * tau);
 
       ctx.save();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+      ctx.strokeStyle = theme.accentTelemetry;
+      ctx.globalAlpha = 0.35;
       ctx.setLineDash([5, 5]);
       ctx.lineWidth = 1.4;
       ctx.beginPath();
@@ -303,16 +173,12 @@ export function ReturnToEarthCanvas() {
       const fadeT = Math.max(0, Math.min(1, (s - 0.68) / 0.28));
       const craftAlpha = 1 - fadeT * fadeT * (3 - 2 * fadeT);
 
-      // Soft glowing exhaust wake along traversed segment
+      // Exhaust wake along the traversed segment
       if (s > 0.01 && craftAlpha > 0.01) {
         const sTail = Math.max(0, s - 0.22);
-        const tailPt = sampleAscentCurve(sTail, padX, groundY, endX, endY);
-        const headPt = sampleAscentCurve(s, padX, groundY, endX, endY);
-        const wakeGrad = ctx.createLinearGradient(tailPt.x, tailPt.y, headPt.x, headPt.y);
-        wakeGrad.addColorStop(0, 'rgba(251, 146, 60, 0)');
-        wakeGrad.addColorStop(1, `rgba(253, 186, 116, ${0.42 * craftAlpha})`);
         ctx.save();
-        ctx.strokeStyle = wakeGrad;
+        ctx.strokeStyle = theme.accentAmber;
+        ctx.globalAlpha = 0.42 * craftAlpha;
         ctx.lineWidth = Math.max(1.5, 4 * scale);
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -330,28 +196,26 @@ export function ReturnToEarthCanvas() {
         ctx.restore();
       }
 
-      // Pad ignition glow & drifting lunar dust puffs during spool-up and early climb
+      // Pad ignition and lunar dust during spool-up and early climb
       if (elapsedS >= SPOOL_START_S && s < 0.28) {
         const spoolProgress = Math.min(1, (elapsedS - SPOOL_START_S) / (IGNITION_START_S - SPOOL_START_S));
         const blastAlpha =
           s === 0 ? 0.65 * spoolProgress : Math.max(0, 0.65 * (1 - s / 0.28));
-        const glow = ctx.createRadialGradient(padX, groundY - 6, 4, padX, groundY - 6, 68);
-        glow.addColorStop(0, `rgba(251, 146, 60, ${blastAlpha})`);
-        glow.addColorStop(1, 'rgba(251, 146, 60, 0)');
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(padX, groundY - 6, 68, 0, Math.PI * 2);
-        ctx.fill();
-
+        ctx.save();
+        ctx.globalAlpha = blastAlpha;
+        ctx.fillStyle = theme.accentAmber;
+        ctx.fillRect(padX - 18, groundY - 5, 36, 4);
         const dustSpan = 18 + 54 * Math.min(1, (elapsedS - SPOOL_START_S) / 1.4);
         const dustAlpha = 0.26 * blastAlpha;
-        ctx.fillStyle = `rgba(203, 213, 225, ${dustAlpha})`;
+        ctx.globalAlpha = dustAlpha;
+        ctx.fillStyle = theme.textSecondary;
         ctx.beginPath();
         ctx.ellipse(padX - dustSpan, groundY - 3, 20 + dustSpan * 0.25, 5, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.beginPath();
         ctx.ellipse(padX + dustSpan, groundY - 3, 20 + dustSpan * 0.25, 5, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
       }
 
       // Arrival pulse ring around Earth as the craft vanishes into orbit
@@ -360,7 +224,8 @@ export function ReturnToEarthCanvas() {
         const ringAlpha = 0.55 * Math.sin(pulseT * Math.PI * 0.85);
         const ringRadius = earthR * (1.1 + 0.55 * pulseT);
         ctx.save();
-        ctx.strokeStyle = `rgba(110, 231, 183, ${Math.max(0.12, ringAlpha)})`;
+        ctx.strokeStyle = theme.statusOk;
+        ctx.globalAlpha = Math.max(0.12, ringAlpha);
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(earthX, earthY, ringRadius, 0, Math.PI * 2);
@@ -374,16 +239,15 @@ export function ReturnToEarthCanvas() {
           ? Math.max(0, (elapsedS - SPOOL_START_S) / (IGNITION_START_S - SPOOL_START_S)) * 0.5
           : Math.max(0.3, 1 - s * 0.55);
 
-      drawLanderSilhouette(
-        ctx,
-        craftPose.x,
-        craftPose.y,
-        craftPose.headingAngle,
+      const flicker = 0.9 + 0.2 * Math.abs(Math.sin(elapsedS * 44));
+      drawLanderSilhouette(ctx, theme, {
+        x: craftPose.x,
+        y: craftPose.y,
+        angle: craftPose.headingAngle,
         scale,
-        thrustFactor,
-        elapsedS,
-        craftAlpha,
-      );
+        alpha: craftAlpha,
+        plumeLength: thrustFactor > 0.02 ? thrustFactor * 72 * flicker : 0,
+      });
 
       // Status caption
       const statusText =
@@ -394,10 +258,12 @@ export function ReturnToEarthCanvas() {
             : s < 0.94
               ? 'Гравитационный разворот · Курс — Земля'
               : 'Посадочный модуль ушёл на траекторию возвращения к Земле!';
-      ctx.fillStyle = '#bbf7d0';
-      ctx.font = '700 12px system-ui, sans-serif';
+      ctx.fillStyle = theme.statusOk;
+      ctx.font = `700 12px ${theme.fontSans}`;
       ctx.textAlign = 'left';
       ctx.fillText(statusText, 12, groundY + 24);
+
+      ctx.restore();
 
       if (elapsedS < ANIMATION_DURATION_S) {
         rafId = window.requestAnimationFrame(renderFrame);

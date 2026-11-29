@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import * as Blockly from 'blockly/core';
 import {
-  MOONLANDER_BLOCKLY_THEME,
   MOONLANDER_TOOLBOX,
+  createMoonlanderBlocklyTheme,
   ensureMoonlanderBlocksRegistered,
   registerNumberFieldHintListener,
 } from '../autopilot/blocks.js';
@@ -11,6 +11,7 @@ import {
   type BlocklyWorkspaceState,
   type WorkspaceExtractionResult,
 } from '../autopilot/serializer.js';
+import { readCanvasTheme } from '../utils/canvas.js';
 
 interface AutopilotBlockEditorProps {
   readonly initialBlocklyState: BlocklyWorkspaceState;
@@ -40,10 +41,11 @@ export function AutopilotBlockEditor({
     }
 
     ensureMoonlanderBlocksRegistered();
+    const theme = readCanvasTheme();
 
     const workspace = Blockly.inject(container, {
       toolbox: MOONLANDER_TOOLBOX,
-      theme: MOONLANDER_BLOCKLY_THEME,
+      theme: createMoonlanderBlocklyTheme(theme),
       renderer: 'zelos',
       media: '/blockly-media/',
       sounds: false,
@@ -51,7 +53,7 @@ export function AutopilotBlockEditor({
       grid: {
         spacing: 22,
         length: 3,
-        colour: '#1e2d4d',
+        colour: theme.borderHairline,
         snap: true,
       },
       zoom: {

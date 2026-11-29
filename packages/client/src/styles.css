@@ -1466,7 +1466,22 @@ button {
   height: 100%;
 }
 
-/* Dark theme polish for Blockly toolbox */
+/* Keep Blockly's built-in editor controls on the console palette. */
+.blockly-host .injectionDiv {
+  --blockly-active-node-color: var(--accent-amber);
+  --blockly-active-tree-color: var(--accent-telemetry);
+}
+
+.blockly-host .blocklyText,
+.blockly-host .blocklyFlyoutLabelText {
+  fill: var(--text-primary);
+}
+
+.blockly-host .blocklyMutatorIcon .blocklyIconShape {
+  fill: var(--bg-surface);
+  stroke: var(--accent-telemetry);
+}
+
 .blocklyToolboxDiv {
   border-right: 1px solid var(--border-hairline);
 }
