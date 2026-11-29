@@ -1,6 +1,6 @@
 {
   "name": "@moonlander/client",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@moonlander/shared": "0.1.0",
+    "@moonlander/shared": "1.0.0",
     "blockly": "^13.5.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
