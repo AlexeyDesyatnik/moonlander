@@ -1,7 +1,6 @@
 import {
   LEAGUE_DESCRIPTORS,
   VICTORY_RANK_LABELS,
-  type CraftConfig,
   type League,
   type TeamLeagueBestResult,
   type TeamSessionPayload,
@@ -17,7 +16,7 @@ export interface HomeTeamInfo {
 }
 
 interface HomePageProps {
-  readonly craft: CraftConfig;
+  readonly selectedLeague: League;
   readonly team: HomeTeamInfo | null;
   readonly bestResult?: TeamLeagueBestResult | null;
   readonly onSelectLeague: (league: League) => void;
@@ -27,7 +26,7 @@ interface HomePageProps {
 }
 
 export function HomePage({
-  craft,
+  selectedLeague,
   team,
   bestResult = null,
   onSelectLeague,
@@ -35,7 +34,7 @@ export function HomePage({
   onTeamEntered,
   onTeamLogout,
 }: HomePageProps) {
-  const descriptor = LEAGUE_DESCRIPTORS[craft.league];
+  const descriptor = LEAGUE_DESCRIPTORS[selectedLeague];
 
   return (
     <main className="home-page">
@@ -142,21 +141,9 @@ export function HomePage({
             </div>
 
             <LeagueSelectionCards
-              selectedLeague={craft.league}
+              selectedLeague={selectedLeague}
               onSelectLeague={onSelectLeague}
             />
-
-            <div className="craft-preview-strip" aria-label="Сводка конфигурации аппарата">
-              <span className="craft-preview-title">Аппарат</span>
-              <span className="craft-preview-specs tabular-nums">
-                m<sub>сух</sub> {craft.dryMassKg} кг · m<sub>топл</sub> {craft.initialFuelKg} кг
-                (резерв {craft.returnReserveFuelKg} кг) · F<sub>max</sub> {craft.maxThrustN} Н · v
-                <sub>max</sub> ≤ {craft.softLandingMaxSpeedMs} м/с
-                {craft.maxThrustRateNPerS !== null
-                  ? ` · dF/dt ±${craft.maxThrustRateNPerS} Н/с · uₘᵢₙ ${craft.minThrottlePercent}%`
-                  : ' · отклик мгновенный'}
-              </span>
-            </div>
 
             <div className="home-launch-bar">
               <button

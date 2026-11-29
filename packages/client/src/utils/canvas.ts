@@ -1,3 +1,5 @@
+import { useEffect, useState, type RefObject } from 'react';
+
 export function readCanvasTheme() {
   const style = getComputedStyle(document.documentElement);
   const token = (name: string) => style.getPropertyValue(name).trim();
@@ -7,6 +9,7 @@ export function readCanvasTheme() {
     bgConsole: token('--bg-console'),
     bgSurface: token('--bg-surface'),
     bgSurfaceHover: token('--bg-surface-hover'),
+    lunarSurface: token('--lunar-surface'),
     borderHairline: token('--border-hairline'),
     borderStrong: token('--border-strong'),
     textPrimary: token('--text-primary'),
@@ -22,6 +25,50 @@ export function readCanvasTheme() {
 }
 
 export type CanvasTheme = ReturnType<typeof readCanvasTheme>;
+
+let canvasFontsLoaded: Promise<unknown> | undefined;
+
+export function useCanvasLayout(canvasRef: RefObject<HTMLCanvasElement | null>): number {
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      return;
+    }
+
+    let disposed = false;
+    const redraw = () => {
+      if (!disposed) {
+        setRevision((value) => value + 1);
+      }
+    };
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(redraw);
+    observer?.observe(canvas);
+
+    // Canvas text needs an explicit redraw after web fonts load, including when paused.
+    if (document.fonts) {
+      if (!canvasFontsLoaded) {
+        const { fontMono, fontSans } = readCanvasTheme();
+        canvasFontsLoaded = Promise.allSettled([
+          document.fonts.load(`11px ${fontMono}`),
+          document.fonts.load(`600 11px ${fontMono}`),
+          document.fonts.load(`700 11px ${fontMono}`),
+          document.fonts.load(`600 11px ${fontSans}`),
+          document.fonts.load(`700 11px ${fontSans}`),
+        ]);
+      }
+      void canvasFontsLoaded.then(redraw);
+    }
+
+    return () => {
+      disposed = true;
+      observer?.disconnect();
+    };
+  }, [canvasRef]);
+
+  return revision;
+}
 
 interface LanderPose {
   readonly x: number;

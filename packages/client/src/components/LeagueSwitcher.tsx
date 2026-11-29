@@ -50,8 +50,7 @@ export function LeagueTopbarSwitch({ selectedLeague, onSelectLeague }: LeagueSwi
             title={`${descriptor.name}: ${descriptor.description}`}
             onClick={() => onSelectLeague(leagueId)}
           >
-            <span>{descriptor.name}</span>
-            <span className="league-pill-limit">≤{descriptor.softLandingMaxSpeedMs}</span>
+            {descriptor.name}
           </button>
         );
       })}

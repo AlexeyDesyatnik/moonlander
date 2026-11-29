@@ -1,9 +1,67 @@
+/* IBM Plex Sans 2.0.0 and IBM Plex Mono 2.5.0, complete WOFF2 files from IBM. */
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('./fonts/IBMPlexSans-Regular.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('./fonts/IBMPlexSans-SemiBold.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('./fonts/IBMPlexSans-Bold.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('./fonts/IBMPlexSans-Italic.woff2') format('woff2');
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('./fonts/IBMPlexMono-Regular.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('./fonts/IBMPlexMono-SemiBold.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('./fonts/IBMPlexMono-Bold.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
   /* Surfaces — neutral graphite console */
   --bg-void: #090b0f;
   --bg-console: #101318;
   --bg-surface: #161b22;
   --bg-surface-hover: #1d242e;
+  --lunar-surface: #3d4249;
 
   /* Structural hairlines */
   --border-hairline: #232a35;
@@ -406,22 +464,6 @@ button {
   white-space: nowrap;
 }
 
-.craft-preview-title {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
-  margin-right: 10px;
-}
-
-.craft-preview-specs {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--text-primary);
-}
-
 .home-launch-bar {
   margin-top: auto;
   padding-top: 4px;
@@ -755,20 +797,6 @@ button {
 }
 
 /* Craft passport */
-.passport-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.passport-league-tag {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--accent-amber);
-}
-
 .passport-groups {
   display: flex;
   flex-direction: column;
@@ -1371,51 +1399,10 @@ button {
   gap: 8px;
 }
 
-.constructor-title-group {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
 .constructor-actions {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.constructor-stat-pill {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-xs);
-  padding: 2px 8px;
-}
-
-.constructor-stat-pill--error {
-  color: var(--status-danger);
-  border-color: var(--status-danger-border);
-  background: var(--status-danger-soft);
-}
-
-.constructor-save-pill {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--status-ok);
-  background: var(--status-ok-soft);
-  border: 1px solid var(--status-ok-border);
-  border-radius: var(--radius-xs);
-  padding: 2px 8px;
-}
-
-.constructor-save-pill--error {
-  color: var(--status-danger);
-  background: var(--status-danger-soft);
-  border-color: var(--status-danger-border);
 }
 
 .constructor-errors {
@@ -1685,21 +1672,6 @@ button {
   min-height: 210px;
 }
 
-.pg-ready-pill {
-  position: absolute;
-  bottom: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 5px 12px;
-  border-radius: var(--radius-xs);
-  background: var(--overlay-hud);
-  border: 1px solid var(--border-strong);
-  color: var(--text-primary);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
 .pg-instruments-strip {
   grid-template-columns: repeat(2, 1fr);
   gap: 6px;
@@ -1838,19 +1810,6 @@ button {
   font-size: 13px;
   line-height: 1.45;
   color: var(--text-secondary);
-}
-
-.craft-preview-strip {
-  background: var(--bg-console);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-xs);
-  padding: 10px 12px;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.craft-preview-strip strong {
-  color: var(--text-primary);
 }
 
 .league-pill-group {

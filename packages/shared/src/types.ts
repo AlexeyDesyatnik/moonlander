@@ -74,6 +74,7 @@ export interface InFlightTelemetryPacket {
   readonly emittedAtS: number;
   readonly arriveAtS: number;
   readonly state: FlightState;
+  readonly reportsThrustChange: boolean;
 }
 
 export interface PairedTelemetrySample {

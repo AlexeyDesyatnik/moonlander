@@ -118,7 +118,6 @@ export function TeamEntryPanel({ onEntered }: TeamEntryPanelProps) {
               autoComplete="off"
               autoCapitalize="characters"
               spellCheck={false}
-              placeholder="K7M2QX"
               required
             />
           </label>
@@ -130,7 +129,6 @@ export function TeamEntryPanel({ onEntered }: TeamEntryPanelProps) {
               onChange={(e) => setTeamName(e.target.value)}
               maxLength={TEAM_NAME_MAX_LENGTH}
               autoComplete="off"
-              placeholder="Например, «Лунатики»"
               required
             />
           </label>
@@ -151,7 +149,6 @@ export function TeamEntryPanel({ onEntered }: TeamEntryPanelProps) {
                 autoComplete="off"
                 autoCapitalize="characters"
                 spellCheck={false}
-                placeholder="K7M2QX"
                 required
               />
             </label>

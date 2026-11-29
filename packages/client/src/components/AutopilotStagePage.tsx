@@ -1,7 +1,5 @@
 import { useCallback, useState } from 'react';
 import {
-  AUTOPILOT_MAX_DEPTH,
-  AUTOPILOT_MAX_NODES,
   AUTOPILOT_PROGRAM_VERSION,
   LEAGUE_DESCRIPTORS,
   VICTORY_RANK_LABELS,
@@ -13,11 +11,7 @@ import {
   type TeamLeagueBestResult,
   type TeamTestSeriesSubmissionResponse,
 } from '@moonlander/shared';
-import {
-  formatDraftSavePill,
-  resolveDraftSaveStatus,
-  type DraftSaveStatus,
-} from '../autopilot/draftSaveStatus.js';
+import { formatDraftSaveWarning } from '../autopilot/draftSaveStatus.js';
 import {
   createStarterScaffoldProgram,
   FREE_FLIGHT_DRAFT_SCOPE,
@@ -30,7 +24,6 @@ import {
   type BlocklyWorkspaceState,
   type WorkspaceExtractionResult,
 } from '../autopilot/serializer.js';
-import { formatClockTime } from '../utils/format.js';
 import { AutopilotBlockEditor } from './AutopilotBlockEditor.js';
 import { CraftPassportCard } from './CraftPassportCard.js';
 import { LeagueTopbarSwitch } from './LeagueSwitcher.js';
@@ -95,12 +88,7 @@ export function AutopilotStagePage({
     stats: { nodeCount: 0, maxDepth: 0 },
   }));
   const [programRevision, setProgramRevision] = useState<number>(0);
-  const [draftSaveStatus, setDraftSaveStatus] = useState<DraftSaveStatus>(() =>
-    initialDraft.isPersisted ? 'saved' : 'starter',
-  );
-  const [lastSavedAt, setLastSavedAt] = useState<string>(() =>
-    initialDraft.isPersisted ? formatClockTime(initialDraft.updatedAtIso) : '',
-  );
+  const [draftSaveWarning, setDraftSaveWarning] = useState<string | null>(null);
   const [showPassport, setShowPassport] = useState<boolean>(false);
   const [pendingConfirm, setPendingConfirm] = useState<'clear' | 'starter' | null>(null);
   const [activeInputHint, setActiveInputHint] = useState<string | null>(null);
@@ -113,8 +101,9 @@ export function AutopilotStagePage({
     (program: AutopilotProgram, blocklyState: BlocklyWorkspaceState) => {
       const saved = saveAutopilotDraft(craft.league, program, blocklyState, draftScope);
       onDraftSaved?.(craft.league, program, blocklyState, saved.localRevision);
-      setDraftSaveStatus(resolveDraftSaveStatus(saved.isPersisted));
-      setLastSavedAt(saved.isPersisted ? formatClockTime(saved.updatedAtIso) : '');
+      setDraftSaveWarning(
+        formatDraftSaveWarning(saved.isPersisted, LEAGUE_DESCRIPTORS[craft.league].name),
+      );
       setProgramRevision((rev) => rev + 1);
     },
     [craft.league, draftScope, onDraftSaved],
@@ -172,10 +161,6 @@ export function AutopilotStagePage({
     }
   }, [craft.league, extraction.program, extraction.valid, isSubmitting, onSubmitTestSeries]);
 
-  const leagueName = LEAGUE_DESCRIPTORS[craft.league].name;
-  const savePill = formatDraftSavePill(draftSaveStatus, leagueName, lastSavedAt);
-  const nodesOverLimit = extraction.stats.nodeCount > AUTOPILOT_MAX_NODES;
-  const depthOverLimit = extraction.stats.maxDepth > AUTOPILOT_MAX_DEPTH;
   const startMassKg = craft.dryMassKg + craft.initialFuelKg;
 
   return (
@@ -237,26 +222,7 @@ export function AutopilotStagePage({
           aria-label="Конструктор автопилота"
         >
           <div className="constructor-header">
-            <div className="constructor-title-group">
-              <h1 className="panel-title">Конструктор автопилота</h1>
-              <span
-                className={`constructor-stat-pill ${
-                  nodesOverLimit || depthOverLimit ? 'constructor-stat-pill--error' : ''
-                }`}
-                title="Лимиты сложности дерева программы на один шаг симуляции"
-              >
-                Узлов: {extraction.stats.nodeCount}/{AUTOPILOT_MAX_NODES} · Глубина:{' '}
-                {extraction.stats.maxDepth}/{AUTOPILOT_MAX_DEPTH}
-              </span>
-              <span
-                className={`constructor-save-pill ${
-                  savePill.isError ? 'constructor-save-pill--error' : ''
-                }`}
-                role="status"
-              >
-                {savePill.text}
-              </span>
-            </div>
+            <h1 className="panel-title">Конструктор автопилота</h1>
             <div className="constructor-actions">
               {pendingConfirm ? (
                 <div className="inline-confirm" role="group" aria-label="Подтверждение действия">
@@ -331,9 +297,10 @@ export function AutopilotStagePage({
             </span>
           </div>
 
-          {(syncWarning || activeInputHint || extraction.errors.length > 0) && (
+          {(syncWarning || draftSaveWarning || activeInputHint || extraction.errors.length > 0) && (
             <div className="constructor-errors" role="alert">
               {syncWarning && <div>⚠ {syncWarning}</div>}
+              {draftSaveWarning && <div>⚠ {draftSaveWarning}</div>}
               {activeInputHint && <div>⚠ {activeInputHint}</div>}
               {extraction.errors.map((err, idx) => (
                 <div key={`${idx}-${err}`}>⚠ {err}</div>

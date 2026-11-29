@@ -4,7 +4,11 @@ import {
   ROUND_TRIP_LIGHT_DELAY_S,
   SIMULATION_DT_S,
 } from './constants.js';
-import { createInitialFlightState, stepFlight } from './simulation.js';
+import {
+  createInitialFlightState,
+  resolveEffectiveThrottlePercent,
+  stepFlight,
+} from './simulation.js';
 import { roundTime } from './time.js';
 import type {
   CraftConfig,
@@ -38,6 +42,7 @@ export function createEarthControlFlight(
       emittedAtS: roundTime(telArriveS - ONE_WAY_LIGHT_DELAY_S),
       arriveAtS: telArriveS,
       state: initialFlight,
+      reportsThrustChange: false,
     });
   }
 
@@ -97,10 +102,24 @@ export function stepEarthControlFlight(
 
   // 3. Deliver the oldest Moon->Earth telemetry packet and enqueue the newly emitted lunar state
   const arrivedTelemetry = state.telemetryQueue[0]!;
+  const previousMoonThrottle = state.history[state.history.length - 1]!.appliedMoonThrottlePercent;
+  const fuelCutoff =
+    state.trueState.fuelKg > 0 &&
+    nextTrueState.fuelKg === 0 &&
+    state.trueState.actualThrustN > 0 &&
+    nextTrueState.actualThrustN === 0;
+  const commandChangedThrust =
+    deliveredCommand.isChange &&
+    nextTrueState.outcome.kind === 'in_flight' &&
+    nextTrueState.fuelKg > 0 &&
+    nextTrueState.actualThrustN !== state.trueState.actualThrustN &&
+    resolveEffectiveThrottlePercent(craft, appliedMoonThrottlePercent) !==
+      resolveEffectiveThrottlePercent(craft, previousMoonThrottle);
   const newTelemetryPacket: InFlightTelemetryPacket = {
     emittedAtS: nextEarthTimeS,
     arriveAtS: roundTime(nextEarthTimeS + state.oneWayDelayS),
     state: nextTrueState,
+    reportsThrustChange: fuelCutoff || commandChangedThrust,
   };
   const nextTelemetryQueue: readonly InFlightTelemetryPacket[] = [
     ...state.telemetryQueue.slice(1),

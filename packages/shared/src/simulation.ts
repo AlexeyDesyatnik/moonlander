@@ -177,6 +177,15 @@ function integrateConstantThrustSubStep(
   };
 }
 
+export function resolveEffectiveThrottlePercent(
+  craft: CraftConfig,
+  clampedCommandedThrottle: number,
+): number {
+  return clampedCommandedThrottle > 0
+    ? Math.max(craft.minThrottlePercent, clampedCommandedThrottle)
+    : 0;
+}
+
 function computeStepThrustN(
   currentThrustN: number,
   clampedCommandedThrottle: number,
@@ -188,10 +197,7 @@ function computeStepThrustN(
     return 0;
   }
 
-  const effectiveTargetThrottle =
-    clampedCommandedThrottle > 0
-      ? Math.max(craft.minThrottlePercent, clampedCommandedThrottle)
-      : 0;
+  const effectiveTargetThrottle = resolveEffectiveThrottlePercent(craft, clampedCommandedThrottle);
   const targetThrustN = (effectiveTargetThrottle / 100) * craft.maxThrustN;
 
   if (craft.maxThrustRateNPerS === null) {

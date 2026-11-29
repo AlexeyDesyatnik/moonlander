@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { EARTH_MOON_DISTANCE_KM } from '@moonlander/shared';
-import { drawLanderSilhouette, prepareHiDpiCanvas, readCanvasTheme } from '../utils/canvas.js';
+import { drawLanderSilhouette, prepareHiDpiCanvas, readCanvasTheme, useCanvasLayout } from '../utils/canvas.js';
 
 const ANIMATION_DURATION_S = 6.0;
 const IGNITION_START_S = 0.85;
@@ -56,17 +56,7 @@ const RETURN_STARS: ReadonlyArray<readonly [number, number, number]> = [
 
 export function ReturnToEarthCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [resizeTick, setResizeTick] = useState(0);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || typeof ResizeObserver === 'undefined') {
-      return;
-    }
-    const observer = new ResizeObserver(() => setResizeTick((t) => t + 1));
-    observer.observe(canvas);
-    return () => observer.disconnect();
-  }, []);
+  const canvasLayout = useCanvasLayout(canvasRef);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -272,7 +262,7 @@ export function ReturnToEarthCanvas() {
 
     rafId = window.requestAnimationFrame(renderFrame);
     return () => window.cancelAnimationFrame(rafId);
-  }, [resizeTick]);
+  }, [canvasLayout]);
 
   return (
     <div className="return-earth-wrap">

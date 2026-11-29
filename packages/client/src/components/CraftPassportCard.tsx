@@ -15,10 +15,7 @@ export function CraftPassportCard({ craft, currentFuelKg }: CraftPassportCardPro
 
   return (
     <section className="panel" aria-label="Паспорт посадочного модуля">
-      <div className="passport-header">
-        <h2 className="panel-title">Паспорт посадочного модуля (СИ)</h2>
-        <span className="passport-league-tag">{descriptor.name}</span>
-      </div>
+      <h2 className="panel-title">Паспорт посадочного модуля</h2>
 
       <div className="passport-groups">
         <div className="passport-group">
@@ -102,10 +99,9 @@ export function CraftPassportCard({ craft, currentFuelKg }: CraftPassportCardPro
       </div>
 
       <p className="passport-note">
-        {descriptor.description}{' '}
-        {craft.minThrottlePercent > 0
-          ? `Команда 0% плавно выключает двигатель, ненулевая ниже ${craft.minThrottlePercent}% приводится к ${craft.minThrottlePercent}%.`
-          : 'Скорость спуска положительна вниз к Луне.'}
+        {descriptor.description}
+        {craft.minThrottlePercent > 0 &&
+          ` Команда 0% плавно выключает двигатель, ненулевая ниже ${craft.minThrottlePercent}% приводится к ${craft.minThrottlePercent}%.`}
       </p>
     </section>
   );

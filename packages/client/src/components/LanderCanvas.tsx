@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   ALTITUDE_CEILING_MULTIPLIER,
   type CraftConfig,
@@ -8,6 +8,7 @@ import {
   drawLanderSilhouette,
   prepareHiDpiCanvas,
   readCanvasTheme,
+  useCanvasLayout,
   type CanvasTheme,
 } from '../utils/canvas.js';
 
@@ -106,17 +107,7 @@ export function LanderCanvas({
   ghostTag = 'Реально на Луне',
 }: LanderCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [resizeTick, setResizeTick] = useState(0);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || typeof ResizeObserver === 'undefined') {
-      return;
-    }
-    const observer = new ResizeObserver(() => setResizeTick((t) => t + 1));
-    observer.observe(canvas);
-    return () => observer.disconnect();
-  }, []);
+  const canvasLayout = useCanvasLayout(canvasRef);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -173,7 +164,7 @@ export function LanderCanvas({
     }
 
     // Lunar surface
-    ctx.fillStyle = theme.bgConsole;
+    ctx.fillStyle = theme.lunarSurface;
     ctx.beginPath();
     ctx.moveTo(0, groundY);
     ctx.lineTo(width, groundY);
@@ -191,7 +182,7 @@ export function LanderCanvas({
     ctx.stroke();
 
     // Subtle craters
-    ctx.fillStyle = theme.bgVoid;
+    ctx.fillStyle = theme.bgSurfaceHover;
     for (const [cx, cy, rx, ry] of [
       [width * 0.18, groundY + 26, 28, 8],
       [width * 0.78, groundY + 34, 34, 10],
@@ -280,13 +271,13 @@ export function LanderCanvas({
     }
 
     // Ground label
-    ctx.fillStyle = theme.textMuted;
+    ctx.fillStyle = theme.textSecondary;
     ctx.font = `11px ${theme.fontMono}`;
     ctx.textAlign = 'left';
     ctx.fillText('0 м — поверхность Луны', 8, groundY + 16);
 
     ctx.restore();
-  }, [state, craft, ghostState, primaryTag, ghostTag, resizeTick]);
+  }, [state, craft, ghostState, primaryTag, ghostTag, canvasLayout]);
 
   return (
     <canvas

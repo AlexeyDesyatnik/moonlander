@@ -299,12 +299,6 @@ export function EarthControlFlightPage({
 
           {isFinished ? (
             <section className="panel light-speed-card" aria-label="Физический вывод о скорости света">
-              <div className="badge-row">
-                <span className="badge badge--cyan">Скорость света</span>
-                <span className="badge badge--amber">
-                  ~{ROUND_TRIP_LIGHT_DELAY_S.toFixed(1)} с отклик
-                </span>
-              </div>
               <h2 className="panel-title">Почему нужен бортовой автопилот?</h2>
               <p className="light-speed-text">
                 Расстояние до Луны — <strong>{EARTH_MOON_DISTANCE_KM.toLocaleString('ru-RU')} км</strong>.
@@ -426,8 +420,8 @@ export function EarthControlFlightPage({
                   {(displayedGhostState.altitudeM - displayedState.altitudeM).toFixed(1)})
                 </div>
               ) : (
-                <div className="metric-sub">
-                  Часы Земли: {displayedClockS.toFixed(1)} с (сигнал {displayedState.timeS.toFixed(1)} с)
+                <div className="metric-sub tabular-nums">
+                  Часы Земли: {displayedClockS.toFixed(1)} с
                 </div>
               )}
             </div>

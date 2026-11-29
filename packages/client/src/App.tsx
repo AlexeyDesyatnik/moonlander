@@ -415,7 +415,7 @@ function MissionApp() {
 
   return (
     <HomePage
-      craft={craft}
+      selectedLeague={selectedLeague}
       team={team}
       bestResult={activeBestResult}
       onSelectLeague={setSelectedLeague}

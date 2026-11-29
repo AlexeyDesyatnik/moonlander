@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { CraftConfig } from '@moonlander/shared';
-import { prepareHiDpiCanvas, readCanvasTheme, type CanvasTheme } from '../utils/canvas.js';
+import { prepareHiDpiCanvas, readCanvasTheme, useCanvasLayout, type CanvasTheme } from '../utils/canvas.js';
 
 export interface TelemetryPoint {
   readonly timeS: number;
@@ -75,17 +75,7 @@ function TelemetryChart({
   referenceLines = [],
 }: SingleChartProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [resizeTick, setResizeTick] = useState(0);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || typeof ResizeObserver === 'undefined') {
-      return;
-    }
-    const observer = new ResizeObserver(() => setResizeTick((t) => t + 1));
-    observer.observe(canvas);
-    return () => observer.disconnect();
-  }, []);
+  const canvasLayout = useCanvasLayout(canvasRef);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -272,7 +262,7 @@ function TelemetryChart({
     minY,
     maxY,
     referenceLines,
-    resizeTick,
+    canvasLayout,
   ]);
 
   return (

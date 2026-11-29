@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   EARTH_MOON_DISTANCE_KM,
   ONE_WAY_LIGHT_DELAY_S,
@@ -7,7 +7,8 @@ import {
   type InFlightCommandPacket,
   type InFlightTelemetryPacket,
 } from '@moonlander/shared';
-import { prepareHiDpiCanvas, readCanvasTheme } from '../utils/canvas.js';
+import { prepareHiDpiCanvas, readCanvasTheme, useCanvasLayout } from '../utils/canvas.js';
+import { drawPlanetDisc } from '../utils/earthMoonIllustrations.js';
 
 interface EarthMoonLinkProps {
   readonly earthTimeS: number;
@@ -23,6 +24,29 @@ function isStepModulo(timeS: number, mod: number): boolean {
   return (((Math.round(timeS * 10) % mod) + mod) % mod) === 0;
 }
 
+function drawChannelTrack(
+  ctx: CanvasRenderingContext2D,
+  left: number,
+  right: number,
+  y: number,
+  direction: 1 | -1,
+  color: string,
+): void {
+  ctx.strokeStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(left, y);
+  ctx.lineTo(right, y);
+
+  const chevronHalfWidth = direction * 2;
+  for (const fraction of [0.25, 0.5, 0.75]) {
+    const x = left + (right - left) * fraction;
+    ctx.moveTo(x - chevronHalfWidth, y - 2.5);
+    ctx.lineTo(x + chevronHalfWidth, y);
+    ctx.lineTo(x - chevronHalfWidth, y + 2.5);
+  }
+  ctx.stroke();
+}
+
 function drawDirectionalPulse(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -31,11 +55,12 @@ function drawDirectionalPulse(
   tailLength: number,
   color: string,
   radius: number,
+  opacity = 1,
 ) {
   const tailEndX = x - direction * tailLength;
   ctx.save();
   ctx.fillStyle = color;
-  ctx.globalAlpha = 0.4;
+  ctx.globalAlpha = 0.4 * opacity;
   ctx.beginPath();
   ctx.moveTo(x, y - radius * 0.85);
   ctx.lineTo(tailEndX, y);
@@ -43,7 +68,7 @@ function drawDirectionalPulse(
   ctx.closePath();
   ctx.fill();
 
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = opacity;
   ctx.beginPath();
   ctx.moveTo(x + direction * (radius + 2.5), y);
   ctx.lineTo(x - direction * (radius * 0.7), y - radius);
@@ -64,22 +89,12 @@ export function EarthMoonLink({
   isComparisonMode = false,
 }: EarthMoonLinkProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [resizeTick, setResizeTick] = useState(0);
+  const canvasLayout = useCanvasLayout(canvasRef);
   const lastStepPerfMsRef = useRef<number>(performance.now());
 
   useEffect(() => {
     lastStepPerfMsRef.current = performance.now();
   }, [earthTimeS]);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || typeof ResizeObserver === 'undefined') {
-      return;
-    }
-    const observer = new ResizeObserver(() => setResizeTick((t) => t + 1));
-    observer.observe(canvas);
-    return () => observer.disconnect();
-  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -126,74 +141,29 @@ export function EarthMoonLink({
         13,
       );
 
-      // Earth globe (left)
       const globeCenterY = 53;
-      ctx.fillStyle = theme.accentTelemetry;
-      ctx.beginPath();
-      ctx.arc(earthX, globeCenterY, 14, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Small Earth land accent
-      ctx.fillStyle = theme.bgConsole;
-      ctx.beginPath();
-      ctx.ellipse(earthX - 3, globeCenterY - 2, 5, 3.5, -0.3, 0, Math.PI * 2);
-      ctx.fill();
+      drawPlanetDisc(ctx, theme, 'earth', earthX, globeCenterY, 34);
+      drawPlanetDisc(ctx, theme, 'moon', moonX, globeCenterY, 28);
 
       ctx.fillStyle = theme.accentTelemetry;
       ctx.font = `700 10px ${theme.fontSans}`;
       ctx.textAlign = 'center';
       ctx.fillText('Земля', earthX, 27);
 
-      // Moon globe (right)
-      ctx.fillStyle = theme.textSecondary;
-      ctx.beginPath();
-      ctx.arc(moonX, globeCenterY, 11.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = theme.bgConsole;
-      ctx.beginPath();
-      ctx.arc(moonX + 3, globeCenterY - 2, 2.5, 0, Math.PI * 2);
-      ctx.arc(moonX - 4, globeCenterY + 3, 2, 0, Math.PI * 2);
-      ctx.fill();
-
       ctx.fillStyle = theme.textPrimary;
-      ctx.font = `700 10px ${theme.fontSans}`;
-      ctx.textAlign = 'center';
       ctx.fillText('Луна', moonX, 27);
 
-      // Command channel track (Earth -> Moon)
       ctx.save();
       ctx.globalAlpha = 0.4;
-      ctx.strokeStyle = theme.accentAmber;
       ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(trackLeft, cmdY);
-      ctx.lineTo(trackRight, cmdY);
-      ctx.stroke();
-
-      // Telemetry channel track (Moon -> Earth)
-      ctx.strokeStyle = theme.accentTelemetry;
-      ctx.beginPath();
-      ctx.moveTo(trackLeft, telY);
-      ctx.lineTo(trackRight, telY);
-      ctx.stroke();
-
-      // Subtle directional chevrons embedded along both channels
-      ctx.font = `700 10px ${theme.fontMono}`;
-      ctx.textAlign = 'center';
-      for (const frac of [0.25, 0.5, 0.75]) {
-        const cx = trackLeft + trackSpan * frac;
-        ctx.fillStyle = theme.accentAmber;
-        ctx.fillText('›', cx, cmdY + 3.5);
-        ctx.fillStyle = theme.accentTelemetry;
-        ctx.fillText('‹', cx, telY + 3.5);
-      }
-
+      drawChannelTrack(ctx, trackLeft, trackRight, cmdY, 1, theme.accentAmber);
+      drawChannelTrack(ctx, trackLeft, trackRight, telY, -1, theme.accentTelemetry);
       ctx.restore();
 
       const delay = Math.max(0.1, oneWayDelayS);
 
       if (!isComparisonMode) {
+        const thrustReportInTransit = telemetryQueue.some((packet) => packet.reportsThrustChange);
         ctx.font = `600 10px ${theme.fontSans}`;
         ctx.textAlign = 'left';
         ctx.fillStyle = theme.accentAmber;
@@ -201,7 +171,15 @@ export function EarthMoonLink({
 
         ctx.textAlign = 'right';
         ctx.fillStyle = theme.accentTelemetry;
-        ctx.fillText('← Телеметрия', trackRight, 55);
+        if (thrustReportInTransit) {
+          ctx.font = `700 10px ${theme.fontSans}`;
+        }
+        ctx.fillText(
+          thrustReportInTransit ? '← Телеметрия · тяга изменилась' : '← Телеметрия',
+          trackRight,
+          55,
+          trackSpan / 2,
+        );
 
         // 1. ONLY real operator commands (isChange) travel Earth -> Moon
         const activeCommands = commandQueue.filter((pkt) => pkt.isChange);
@@ -245,10 +223,9 @@ export function EarthMoonLink({
           }
         }
 
-        // 2. Well-spaced telemetry pulses (every 0.4 s) smoothly gliding Moon -> Earth
-        // Strictly neutral cyan during live flight to preserve causality
+        // Show every reported thrust change alongside the regular 0.4 s telemetry pulses.
         for (const pkt of telemetryQueue) {
-          if (!isStepModulo(pkt.emittedAtS, 4)) {
+          if (!pkt.reportsThrustChange && !isStepModulo(pkt.emittedAtS, 4)) {
             continue;
           }
           const progress = Math.max(0, Math.min(1, (smoothTimeS - pkt.emittedAtS) / delay));
@@ -259,9 +236,10 @@ export function EarthMoonLink({
             x,
             telY,
             -1,
-            Math.min(30, Math.max(8, trackRight - x)),
+            Math.min(pkt.reportsThrustChange ? 46 : 30, Math.max(8, trackRight - x)),
             theme.accentTelemetry,
-            3.5,
+            pkt.reportsThrustChange ? 6.5 : 3.5,
+            pkt.reportsThrustChange ? 1 : 0.5,
           );
         }
       } else {
@@ -298,7 +276,7 @@ export function EarthMoonLink({
     isPaused,
     isFinished,
     isComparisonMode,
-    resizeTick,
+    canvasLayout,
   ]);
 
   return (
@@ -307,7 +285,7 @@ export function EarthMoonLink({
         ref={canvasRef}
         className="earth-moon-link-canvas"
         role="img"
-        aria-label="Линия радиосвязи Земля — Луна (384 400 км) с движущимися пакетами команд и телеметрии"
+        aria-label="Линия радиосвязи Земля — Луна (384 400 км). Яркий обратный импульс несёт телеметрию об изменении тяги."
       />
     </div>
   );

@@ -11,8 +11,7 @@ import {
 } from '../src/autopilot/draftStorage.js';
 import { initializeTeamSyncSession, type SyncStatus } from '../src/api/teamSync.js';
 import {
-  formatDraftSavePill,
-  resolveDraftSaveStatus,
+  formatDraftSaveWarning,
   SYNC_STATUS_LABELS,
 } from '../src/autopilot/draftSaveStatus.js';
 import { installMemoryLocalStorage, makeProgram } from './testHelpers.js';
@@ -32,25 +31,14 @@ describe('autopilot save & sync UI integration', () => {
     restoreWindow();
   });
 
-  it('shows save failure state without timestamp when localStorage persistence fails', () => {
-    const status = resolveDraftSaveStatus(false);
-    expect(status).toBe('save_failed');
-
-    const pill = formatDraftSavePill(status, 'Курсанты', '14:30');
-    expect(pill.isError).toBe(true);
-    expect(pill.text).not.toContain('14:30');
-    expect(pill.text).not.toContain('сохранён');
-    expect(pill.text).toMatch(/не удалось сохранить/i);
+  it('reports a failed local draft save', () => {
+    expect(formatDraftSaveWarning(false, 'Курсанты')).toBe(
+      'Не удалось сохранить черновик «Курсанты» в браузере',
+    );
   });
 
-  it('shows saved timestamp when persistence succeeds and starter label before first edit', () => {
-    const savedPill = formatDraftSavePill(resolveDraftSaveStatus(true), 'Инженеры', '14:35');
-    expect(savedPill.isError).toBe(false);
-    expect(savedPill.text).toBe('Черновик «Инженеры» сохранён · 14:35');
-
-    const starterPill = formatDraftSavePill('starter', 'Инженеры', '');
-    expect(starterPill.isError).toBe(false);
-    expect(starterPill.text).toBe('Стартовый шаблон · Инженеры');
+  it('keeps successful local draft saves silent', () => {
+    expect(formatDraftSaveWarning(true, 'Инженеры')).toBeNull();
   });
 
   it('provides a clear non-offline label for 413 draft_too_large sync status', () => {

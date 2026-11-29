@@ -350,12 +350,6 @@ export function ProvingGroundPanel({
           <div className="scene-wrapper pg-scene-wrapper">
             <LanderCanvas state={flightState} craft={craft} />
 
-            {runStatus === 'idle' && (
-              <div className="pg-ready-pill">
-                Готов к запуску · нажмите «▶ Запустить» или Ctrl+Enter
-              </div>
-            )}
-
             {programChangedSinceLaunch && (
               <div className="pg-stale-banner pg-stale-banner--overlay" role="status">
                 <span>Программа изменена.</span>

@@ -40,6 +40,7 @@ describe('Seam 1: Earth Control light-speed delay simulation', () => {
       earthFlight = stepEarthControlFlight(earthFlight, testCadetCraft, 100);
       expect(earthFlight.trueState.actualThrustN).toBe(0);
     }
+    expect(earthFlight.telemetryQueue.every((packet) => !packet.reportsThrustChange)).toBe(true);
 
     // At t = 1.3 s, craft has been in pure free fall for 1.3 s:
     // v(1.3) = 10 + 1.62 * 1.3 = 12.106 m/s
@@ -53,9 +54,79 @@ describe('Seam 1: Earth Control light-speed delay simulation', () => {
     expect(earthFlight.earthTimeS).toBeCloseTo(1.4, 9);
     expect(earthFlight.trueState.throttlePercent).toBe(100);
     expect(earthFlight.trueState.actualThrustN).toBe(6400);
+    const thrustPacket = earthFlight.telemetryQueue.at(-1)!;
+    expect(thrustPacket).toMatchObject({
+      emittedAtS: 1.4,
+      arriveAtS: 2.7,
+      reportsThrustChange: true,
+      state: { actualThrustN: 6400 },
+    });
+    expect(earthFlight.earthObservedState.actualThrustN).toBe(0);
     // Over [1.3, 1.4] with a = 1.62 - 4.0 = -2.38 m/s^2:
     // v(1.4) = 12.106 - 0.238 = 11.868 m/s
     expect(earthFlight.trueState.descentSpeedMs).toBeCloseTo(11.868, 6);
+
+    while (earthFlight.earthTimeS < thrustPacket.arriveAtS) {
+      expect(earthFlight.earthObservedState.actualThrustN).toBe(0);
+      earthFlight = stepEarthControlFlight(earthFlight, testCadetCraft, 100);
+      expect(earthFlight.telemetryQueue.at(-1)!.reportsThrustChange).toBe(false);
+    }
+    expect(earthFlight.earthObservedState).toBe(thrustPacket.state);
+  });
+
+  it('marks successive effective commands without marking the continuing thrust ramp', () => {
+    const craft: CraftConfig = {
+      ...testCadetCraft,
+      league: 'testers',
+      minThrottlePercent: 22,
+      maxThrustRateNPerS: 1000,
+    };
+    let earthFlight = createEarthControlFlight(craft, { altitudeM: 600, descentSpeedMs: 10 });
+    const operatorCommands = [10, 15, 15, 0];
+    const reportedChanges: number[] = [];
+
+    for (let step = 0; step < 21; step++) {
+      earthFlight = stepEarthControlFlight(earthFlight, craft, operatorCommands[step] ?? 0);
+      const packet = earthFlight.telemetryQueue.at(-1)!;
+      if (packet.reportsThrustChange) {
+        reportedChanges.push(packet.emittedAtS);
+      }
+      if (packet.emittedAtS === 1.5) {
+        // The second input is still below the minimum, so the existing ramp continues.
+        expect(packet.state.actualThrustN).toBe(200);
+        expect(packet.reportsThrustChange).toBe(false);
+      }
+    }
+
+    expect(reportedChanges).toEqual([1.4, 1.7]);
+  });
+
+  it('reports the fuel cutoff once and shows zero thrust on Earth when the packet arrives', () => {
+    const craft = { ...testCadetCraft, initialFuelKg: 2.4 };
+    let earthFlight = createEarthControlFlight(craft, { altitudeM: 600, descentSpeedMs: 10 });
+
+    for (let step = 0; step < 14; step++) {
+      earthFlight = stepEarthControlFlight(earthFlight, craft, 100);
+    }
+    expect(earthFlight.trueState.actualThrustN).toBe(craft.maxThrustN);
+    expect(earthFlight.commandQueue[0]!.isChange).toBe(false);
+
+    earthFlight = stepEarthControlFlight(earthFlight, craft, 100);
+    const cutoffPacket = earthFlight.telemetryQueue.at(-1)!;
+    expect(cutoffPacket).toMatchObject({
+      emittedAtS: 1.5,
+      arriveAtS: 2.8,
+      reportsThrustChange: true,
+      state: { fuelKg: 0, actualThrustN: 0, outcome: { kind: 'in_flight' } },
+    });
+
+    while (earthFlight.earthTimeS < cutoffPacket.arriveAtS) {
+      earthFlight = stepEarthControlFlight(earthFlight, craft, 100);
+      expect(earthFlight.telemetryQueue.at(-1)!.reportsThrustChange).toBe(false);
+    }
+    const previousEarthSample = earthFlight.history.at(-2)!;
+    expect(previousEarthSample.earthObservedState.actualThrustN).toBe(craft.maxThrustN);
+    expect(earthFlight.earthObservedState).toBe(cutoffPacket.state);
   });
 
   it('produces an exact 2.6 s closed-loop response from lunar event to lunar engine ignition', () => {
