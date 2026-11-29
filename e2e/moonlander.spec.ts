@@ -21,7 +21,7 @@ test.describe('Seam 3: E2E critical paths and ЕСПД network autonomy', () => 
     // 1. Open Home page and start Свободный полёт (Курсанты).
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Moonlander' })).toBeVisible();
-    await page.getByRole('button', { name: /Запустить «Свободный полёт» \(Курсанты\)/ }).click();
+    await page.getByRole('button', { name: /Запустить свободный полёт \(Курсанты\)/ }).click();
 
     // 2. Progress through Тренажёр and Управление с Земли to Автопилот.
     await progressFromTrainerToAutopilot(page);
@@ -96,7 +96,7 @@ test.describe('Seam 3: E2E critical paths and ЕСПД network autonomy', () => 
       // 4. Team assembles Autopilot with Блок формулы, verifies in Полигон, and submits Испытательная серия.
       await assembleFormulaAutopilotInBlockly(teamPage, CADET_LANDING_FORMULA);
       await verifySoftLandingInProvingGround(teamPage);
-      await submitAndVerifyPassingTestSeries(teamPage, 'Зачёт Сессии урока');
+      await submitAndVerifyPassingTestSeries(teamPage, 'Зачёт сессии урока');
 
       // 5. Projector screen displays the session and the Team's official result.
       await projectorPage.goto(`${resolvedBaseURL}/projector/${sessionCode}`);
