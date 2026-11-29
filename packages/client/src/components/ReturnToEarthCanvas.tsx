@@ -413,7 +413,7 @@ export function ReturnToEarthCanvas() {
       <canvas
         ref={canvasRef}
         className="return-earth-canvas"
-        aria-label="Анимация взлёта Посадочного модуля с Луны к Земле"
+        aria-label="Анимация взлёта посадочного модуля с Луны к Земле"
       />
     </div>
   );

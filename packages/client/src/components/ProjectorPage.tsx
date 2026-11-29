@@ -38,7 +38,7 @@ export function ProjectorPage({ sessionCode }: ProjectorPageProps) {
       setData(next);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось обновить табло Сессии урока');
+      setError(err instanceof Error ? err.message : 'Не удалось обновить табло сессии урока');
     }
   }, [normalizedCode]);
 
@@ -97,8 +97,8 @@ export function ProjectorPage({ sessionCode }: ProjectorPageProps) {
           </div>
         </div>
 
-        <div className="projector-code-box" aria-label="Код входа в Сессию урока">
-          <span className="projector-code-label">Код входа в Сессию урока</span>
+        <div className="projector-code-box" aria-label="Код входа в сессию урока">
+          <span className="projector-code-label">Код входа в сессию урока</span>
           <code className="projector-code">{data ? data.session.code : normalizedCode}</code>
         </div>
 
@@ -125,8 +125,8 @@ export function ProjectorPage({ sessionCode }: ProjectorPageProps) {
         </div>
       )}
 
-      <section className="projector-board" aria-label="Живой лидерборд Сессии урока">
-        <div className="projector-league-tabs" role="tablist" aria-label="Выбор Лиги">
+      <section className="projector-board" aria-label="Живой лидерборд сессии урока">
+        <div className="projector-league-tabs" role="tablist" aria-label="Выбор лиги">
           {LEAGUES.map((leagueId) => {
             const descriptor = LEAGUE_DESCRIPTORS[leagueId];
             const active = selectedLeague === leagueId;
@@ -150,16 +150,16 @@ export function ProjectorPage({ sessionCode }: ProjectorPageProps) {
         </div>
 
         <p className="lb-criteria-note">
-          Сортировка: сначала <strong>Ранг победы</strong> (<em>Посадка с возвратом</em> выше{' '}
-          <em>Посадки в один конец</em>), затем <strong>КПД посадки</strong>, при равенстве КПД —
-          меньшее время от входа Команды в Сессию урока.
+          Сортировка: сначала <strong>ранг победы</strong> (<em>посадка с возвратом</em> выше{' '}
+          <em>посадки в один конец</em>), затем <strong>КПД посадки</strong>, при равенстве КПД —
+          меньшее время от входа команды в сессию урока.
         </p>
 
         <LeaderboardTable
           entries={entries}
           league={selectedLeague}
           variant="projector"
-          emptyMessage={`В Лиге «${LEAGUE_DESCRIPTORS[selectedLeague].name}» пока нет сданных Испытательных серий.`}
+          emptyMessage={`В лиге «${LEAGUE_DESCRIPTORS[selectedLeague].name}» пока нет сданных испытательных серий.`}
         />
       </section>
     </main>

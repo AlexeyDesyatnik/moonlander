@@ -20,7 +20,7 @@ export function LeagueCountTabs({
   selectedLeague,
   leagues,
   onSelectLeague,
-  ariaLabel = 'Выбор Лиги',
+  ariaLabel = 'Выбор лиги',
   showSpeedLimit = true,
 }: LeagueCountTabsProps) {
   return (
@@ -72,7 +72,7 @@ export function LeaderboardTable({
     return (
       <div className={`lb-empty ${variant === 'projector' ? 'lb-empty--projector' : ''}`}>
         {emptyMessage ??
-          `В Лиге «${leagueName}» пока нет Команд, завершивших Испытательную серию.`}
+          `В лиге «${leagueName}» пока нет команд, завершивших испытательную серию.`}
       </div>
     );
   }

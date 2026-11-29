@@ -133,7 +133,7 @@ export function TestSeriesResultModal({
   if (result.passed) {
     const isReturnRank = result.victoryRank === 'return_to_earth';
     return (
-      <div className="ts-modal-backdrop" role="dialog" aria-modal="true" aria-label="Итоги Испытательной серии">
+      <div className="ts-modal-backdrop" role="dialog" aria-modal="true" aria-label="Итоги испытательной серии">
         <section className="ts-modal">
           <header className="ts-modal-header">
             <div>
@@ -143,14 +143,14 @@ export function TestSeriesResultModal({
                 </span>
                 <span className="badge badge--cyan">Лига: {leagueName}</span>
                 <span className="badge">
-                  {isFreeFlight ? 'Свободный полёт · локальный зачёт' : `Зачёт Сессии урока · попытка №${submissionsCount}`}
+                  {isFreeFlight ? 'Свободный полёт · локальный зачёт' : `Зачёт сессии урока · попытка №${submissionsCount}`}
                 </span>
                 {isNewBest && <span className="badge badge--green">Новый лучший результат!</span>}
               </div>
               <h2 className="ts-modal-title">
                 {isReturnRank
-                  ? 'Испытательная серия пройдена — Посадочный модуль возвращается к Земле!'
-                  : 'Испытательная серия пройдена: Посадка в один конец'}
+                  ? 'Испытательная серия пройдена — посадочный модуль возвращается к Земле!'
+                  : 'Испытательная серия пройдена: посадка в один конец'}
               </h2>
             </div>
             <div className="ts-modal-header-actions">
@@ -176,8 +176,8 @@ export function TestSeriesResultModal({
             <ReturnToEarthCanvas />
           ) : (
             <div className="ts-callout ts-callout--amber" role="status">
-              Во всех {result.totalScenarios} спусках выполнена Мягкая посадка, но до сохранения{' '}
-              <strong>Резерва возврата</strong> ({result.returnReserveFuelKg} кг) в самом напряжённом
+              Во всех {result.totalScenarios} спусках выполнена мягкая посадка, но до сохранения{' '}
+              <strong>резерва возврата</strong> ({result.returnReserveFuelKg} кг) в самом напряжённом
               спуске не хватило <strong>{result.maxReturnReserveDeficitKg.toFixed(1)} кг</strong> топлива.
               Оптимизируйте момент торможения, чтобы получить ранг «Посадка с возвратом».
             </div>
@@ -209,7 +209,7 @@ export function TestSeriesResultModal({
 
           {!isNewBest && bestResult && (
             <div className="ts-callout ts-callout--info">
-              Ваш лучший сохранённый результат в Лиге «{leagueName}» не перезаписан:{' '}
+              Ваш лучший сохранённый результат в лиге «{leagueName}» не перезаписан:{' '}
               <strong>{VICTORY_RANK_LABELS[bestResult.victoryRank]}</strong> · КПД{' '}
               <strong>{bestResult.efficiencyPercent.toFixed(1)}%</strong>.
             </div>
@@ -270,7 +270,7 @@ export function TestSeriesResultModal({
     : failedScenario.finalState;
 
   return (
-    <div className="ts-modal-backdrop" role="dialog" aria-modal="true" aria-label="Разбор ошибки Испытательной серии">
+    <div className="ts-modal-backdrop" role="dialog" aria-modal="true" aria-label="Разбор ошибки испытательной серии">
       <section className="ts-modal ts-modal--wide">
         <header className="ts-modal-header">
           <div>
@@ -299,7 +299,7 @@ export function TestSeriesResultModal({
 
         {bestResult && (
           <div className="ts-callout ts-callout--info">
-            Ваш предыдущий лучший зачёт в Лиге «{leagueName}» сохранён:{' '}
+            Ваш предыдущий лучший зачёт в лиге «{leagueName}» сохранён:{' '}
             <strong>{VICTORY_RANK_LABELS[bestResult.victoryRank]}</strong> · КПД{' '}
             <strong>{bestResult.efficiencyPercent.toFixed(1)}%</strong>.
           </div>

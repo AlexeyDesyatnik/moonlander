@@ -416,7 +416,7 @@ export function LanderCanvas({
     ctx.fillStyle = '#94a3b8';
     ctx.font = '11px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText('0 м — Поверхность Луны', 8, groundY + 16);
+    ctx.fillText('0 м — поверхность Луны', 8, groundY + 16);
 
     ctx.restore();
   }, [state, craft, ghostState, primaryTag, ghostTag, resizeTick]);
@@ -425,7 +425,7 @@ export function LanderCanvas({
     <canvas
       ref={canvasRef}
       className="scene-canvas"
-      aria-label="Анимация спуска Посадочного модуля над поверхностью Луны"
+      aria-label="Анимация спуска посадочного модуля над поверхностью Луны"
     />
   );
 }

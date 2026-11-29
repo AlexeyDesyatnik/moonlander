@@ -147,7 +147,7 @@ export function AutopilotStagePage({
       setSubmissionModal(response);
     } catch (error) {
       setSubmitError(
-        error instanceof Error ? error.message : 'Не удалось отправить программу в Испытательную серию.',
+        error instanceof Error ? error.message : 'Не удалось отправить программу в испытательную серию.',
       );
     } finally {
       setIsSubmitting(false);
@@ -174,7 +174,7 @@ export function AutopilotStagePage({
               className={`best-result-pill ${
                 bestResult.victoryRank === 'return_to_earth' ? 'best-result-pill--return' : ''
               }`}
-              title="Ваш лучший сохранённый результат в текущей Лиге"
+              title="Ваш лучший сохранённый результат в текущей лиге"
             >
               Зачёт: {VICTORY_RANK_LABELS[bestResult.victoryRank]} · КПД{' '}
               {bestResult.efficiencyPercent.toFixed(1)}%
@@ -185,7 +185,7 @@ export function AutopilotStagePage({
             className="btn btn--primary btn--small submit-series-btn"
             onClick={() => void handleSubmitSeries()}
             disabled={!extraction.valid || isSubmitting}
-            title="Проверить Автопилот на 5 скрытых сценариях Испытательной серии"
+            title="Проверить автопилот на 5 скрытых сценариях испытательной серии"
           >
             {isSubmitting ? 'Проверяем 5 спусков…' : 'Сдать в зачёт'}
           </button>
@@ -225,7 +225,7 @@ export function AutopilotStagePage({
                 className={`constructor-stat-pill ${
                   nodesOverLimit || depthOverLimit ? 'constructor-stat-pill--error' : ''
                 }`}
-                title="Лимиты сложности дерева программы на один Шаг симуляции"
+                title="Лимиты сложности дерева программы на один шаг симуляции"
               >
                 Узлов: {extraction.stats.nodeCount}/{AUTOPILOT_MAX_NODES} · Глубина:{' '}
                 {extraction.stats.maxDepth}/{AUTOPILOT_MAX_DEPTH}
@@ -241,7 +241,7 @@ export function AutopilotStagePage({
                 type="button"
                 className="btn btn--secondary btn--small"
                 onClick={handleResetToStarter}
-                title="Загрузить стартовый шаблон Автопилота для текущей Лиги"
+                title="Загрузить стартовый шаблон автопилота для текущей лиги"
               >
                 Базовый шаблон
               </button>
@@ -256,7 +256,7 @@ export function AutopilotStagePage({
             </div>
           </div>
 
-          <div className="formula-cheatsheet" aria-label="Справка по Блоку формулы">
+          <div className="formula-cheatsheet" aria-label="Справка по блоку формулы">
             <span className="formula-cheatsheet-tag">ƒ Формулы:</span>
             <span>
               <code>+ − * / ^</code>, <code>sqrt</code>, <code>ln</code>, <code>exp</code>,{' '}

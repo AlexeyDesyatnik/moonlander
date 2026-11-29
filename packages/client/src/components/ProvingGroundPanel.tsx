@@ -250,7 +250,7 @@ export function ProvingGroundPanel({
   );
 
   return (
-    <section className="panel panel--grow proving-ground-panel" aria-label="Отладочный Полигон">
+    <section className="panel panel--grow proving-ground-panel" aria-label="Отладочный полигон">
       <div className="pg-header">
         <div className="pg-title-row">
           <h2 className="panel-title">Полигон (отладочный запуск)</h2>
@@ -261,7 +261,7 @@ export function ProvingGroundPanel({
         </div>
 
         <div className="pg-controls-bar">
-          <div className="pg-segmented" role="group" aria-label="Отладочный сценарий Полигона">
+          <div className="pg-segmented" role="group" aria-label="Отладочный сценарий полигона">
             <button
               type="button"
               className={`pg-seg-btn ${scenarioMode === 'nominal' ? 'pg-seg-btn--active' : ''}`}
@@ -332,7 +332,7 @@ export function ProvingGroundPanel({
               onClick={handleLaunch}
               disabled={!programValid}
             >
-              Запустить обновлённый Автопилот
+              Запустить обновлённый автопилот
             </button>
           </div>
         )}
@@ -364,7 +364,7 @@ export function ProvingGroundPanel({
             {flightState.outcome.kind === 'soft_landing' && (
               <section className="outcome-overlay outcome-overlay--soft" role="status">
                 <div>
-                  <h3 className="outcome-title">Мягкая посадка в Полигоне!</h3>
+                  <h3 className="outcome-title">Мягкая посадка в полигоне!</h3>
                   <p className="outcome-details">
                     Касание: <strong>{flightState.outcome.touchdownSpeedMs.toFixed(2)} м/с</strong>{' '}
                     (≤ {craft.softLandingMaxSpeedMs} м/с) · Топливо:{' '}
@@ -486,7 +486,7 @@ export function ProvingGroundPanel({
         <div className="pg-charts-col">
           <TelemetryCharts
             history={history}
-            panelTitle="Графики Полигона"
+            panelTitle="Графики полигона"
             craft={craft}
             initialAltitudeM={flightState.initialAltitudeM}
           />

@@ -14,8 +14,8 @@ export function CraftPassportCard({ craft, currentFuelKg }: CraftPassportCardPro
   const minOperatingThrustN = (craft.minThrottlePercent / 100) * craft.maxThrustN;
 
   return (
-    <section className="panel" aria-label="Паспорт Посадочного модуля">
-      <h2 className="panel-title">Паспорт Посадочного модуля (СИ)</h2>
+    <section className="panel" aria-label="Паспорт посадочного модуля">
+      <h2 className="panel-title">Паспорт посадочного модуля (СИ)</h2>
       <dl className="passport-list">
         <dt>Лига</dt>
         <dd>{descriptor.name}</dd>

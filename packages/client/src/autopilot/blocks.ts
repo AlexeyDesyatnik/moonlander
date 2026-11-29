@@ -36,7 +36,7 @@ export const CONSTANT_OPTIONS: readonly OptionMeta<AutopilotConstantId>[] = [
   {
     id: 'soft_landing_max_speed',
     label: 'v_max (м/с)',
-    description: 'Порог Мягкой посадки v_max (м/с)',
+    description: 'Порог мягкой посадки v_max (м/с)',
   },
   { id: 'return_reserve_fuel', label: 'm_res (кг)', description: 'Резерв возврата m_res (кг)' },
   {
@@ -60,7 +60,7 @@ export const MEMORY_OPTIONS: readonly OptionMeta<AutopilotMemorySlot>[] =
   AUTOPILOT_MEMORY_SLOTS.map((slot, idx) => ({
     id: slot,
     label: slot,
-    description: `Ячейка межшаговой памяти №${idx + 1} (${slot}): обнуляется перед каждым спуском и сохраняет значение между Шагами симуляции`,
+    description: `Ячейка межшаговой памяти №${idx + 1} (${slot}): обнуляется перед каждым спуском и сохраняет значение между шагами симуляции`,
   }));
 
 const SENSOR_DESC_BY_ID: Readonly<Record<string, string>> = Object.fromEntries(
@@ -271,7 +271,7 @@ export function ensureMoonlanderBlocksRegistered(): void {
       previousStatement: null,
       nextStatement: null,
       style: 'control_blocks',
-      tooltip: 'Задаёт целевую тягу двигателя на текущем Шаге симуляции (зажимается в 0–100%).',
+      tooltip: 'Задаёт целевую тягу двигателя на текущем шаге симуляции (зажимается в 0–100%).',
       helpUrl: '',
     },
     {
@@ -419,7 +419,7 @@ export function ensureMoonlanderBlocksRegistered(): void {
       nextStatement: null,
       style: 'variable_blocks',
       tooltip:
-        'Сохраняет промежуточный расчёт в локальную переменную текущего Шага симуляции (доступна ниже в блоках и в Блоке формулы).',
+        'Сохраняет промежуточный расчёт в локальную переменную текущего шага симуляции (доступна ниже в блоках и в блоке формулы).',
       helpUrl: '',
     },
     {
@@ -435,7 +435,7 @@ export function ensureMoonlanderBlocksRegistered(): void {
       ],
       output: 'Number',
       style: 'variable_blocks',
-      tooltip: 'Читает значение локальной переменной текущего Шага симуляции.',
+      tooltip: 'Читает значение локальной переменной текущего шага симуляции.',
       helpUrl: '',
     },
     {

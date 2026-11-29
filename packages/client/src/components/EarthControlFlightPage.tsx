@@ -305,7 +305,7 @@ export function EarthControlFlightPage({
                   ~{ROUND_TRIP_LIGHT_DELAY_S.toFixed(1)} с отклик
                 </span>
               </div>
-              <h2 className="panel-title">Почему нужен бортовой Автопилот?</h2>
+              <h2 className="panel-title">Почему нужен бортовой автопилот?</h2>
               <p className="light-speed-text">
                 Расстояние до Луны — <strong>{EARTH_MOON_DISTANCE_KM.toLocaleString('ru-RU')} км</strong>.
                 Даже со скоростью света (~300 000 км/с) телеметрия идёт до Земли{' '}
@@ -313,9 +313,9 @@ export function EarthControlFlightPage({
                 <strong>~{ONE_WAY_LIGHT_DELAY_S.toFixed(1)} с</strong>.
               </p>
               <p className="light-speed-text">
-                За суммарные <strong>~{ROUND_TRIP_LIGHT_DELAY_S.toFixed(1)} с</strong> Посадочный
-                модуль успевает сильно изменить высоту и Скорость спуска. Чтобы садиться точно и
-                экономно, решения должен принимать <strong>Автопилот</strong> прямо на борту без
+                За суммарные <strong>~{ROUND_TRIP_LIGHT_DELAY_S.toFixed(1)} с</strong> посадочный
+                модуль успевает сильно изменить высоту и скорость спуска. Чтобы садиться точно и
+                экономно, решения должен принимать <strong>автопилот</strong> прямо на борту без
                 задержки сигнала.
               </p>
               {progression.earthControlAttempts <= 1 && (
@@ -337,7 +337,7 @@ export function EarthControlFlightPage({
           ) : (
             <KeyboardControlsCard
               title="Управление с Земли (задержка ~2.6 с)"
-              note="Приборы показывают состояние Посадочного модуля с опозданием 1.3 с, а команда тяги доходит до двигателя ещё через 1.3 с."
+              note="Приборы показывают состояние посадочного модуля с опозданием 1.3 с, а команда тяги доходит до двигателя ещё через 1.3 с."
             />
           )}
         </div>

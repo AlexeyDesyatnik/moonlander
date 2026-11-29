@@ -188,7 +188,7 @@ export function isLeague(value: unknown): value is League {
 }
 
 function parseProgression(value: unknown): MissionProgression {
-  const invalid = new LessonError(400, 'Некорректный прогресс по Этапам миссии');
+  const invalid = new LessonError(400, 'Некорректный прогресс по этапам миссии');
   if (!isPlainObject(value)) {
     throw invalid;
   }
@@ -288,10 +288,10 @@ export class LessonStore {
   createSession(rawTitle: string): LessonSessionSummary {
     const title = rawTitle.trim();
     if (title.length === 0) {
-      throw new LessonError(400, 'Укажите название Сессии урока');
+      throw new LessonError(400, 'Укажите название сессии урока');
     }
     if (title.length > LESSON_SESSION_TITLE_MAX_LENGTH) {
-      throw new LessonError(400, 'Название Сессии урока слишком длинное');
+      throw new LessonError(400, 'Название сессии урока слишком длинное');
     }
 
     const insert = this.db.prepare(
@@ -306,7 +306,7 @@ export class LessonStore {
       const result = insert.run(code, title, new Date(this.now()).toISOString());
       return this.getSessionSummary(Number(result.lastInsertRowid));
     }
-    throw new LessonError(500, 'Не удалось сгенерировать уникальный код Сессии урока');
+    throw new LessonError(500, 'Не удалось сгенерировать уникальный код сессии урока');
   }
 
   getSessionSummary(id: number): LessonSessionSummary {
@@ -360,10 +360,10 @@ export class LessonStore {
   joinTeam(rawCode: string, rawName: string): TeamJoinResponse {
     const name = normalizeTeamName(rawName);
     if (name.length === 0) {
-      throw new LessonError(400, 'Укажите название Команды');
+      throw new LessonError(400, 'Укажите название команды');
     }
     if (name.length > TEAM_NAME_MAX_LENGTH) {
-      throw new LessonError(400, 'Название Команды слишком длинное');
+      throw new LessonError(400, 'Название команды слишком длинное');
     }
     const session = this.findSessionByCode(rawCode);
     if (session.active !== 1) {
@@ -378,7 +378,7 @@ export class LessonStore {
       if (duplicate) {
         throw new LessonError(
           409,
-          'Команда с таким названием уже есть в этой Сессии урока. Если это ваша Команда, восстановите вход по ПИН-коду.',
+          'Команда с таким названием уже есть в этой сессии урока. Если это ваша команда, восстановите вход по ПИН-коду.',
         );
       }
 
@@ -419,7 +419,7 @@ export class LessonStore {
       .prepare('SELECT * FROM teams WHERE id = ? AND session_id = ?')
       .get(teamId, session.id) as TeamRow | undefined;
     if (!team) {
-      throw new LessonError(404, 'Команда не найдена в этой Сессии урока');
+      throw new LessonError(404, 'Команда не найдена в этой сессии урока');
     }
     if (team.locked_until_ms > this.now()) {
       throw new LessonError(429, 'Слишком много неверных попыток. Подождите минуту и повторите.');
@@ -455,7 +455,7 @@ export class LessonStore {
     const progression = parseProgression(rawUpdate.progression);
     const { selectedLeague } = rawUpdate;
     if (!isLeague(selectedLeague)) {
-      throw new LessonError(400, 'Неизвестная Лига');
+      throw new LessonError(400, 'Неизвестная лига');
     }
     this.db
       .prepare('UPDATE teams SET selected_league = ?, progression_json = ? WHERE id = ?')
@@ -464,7 +464,7 @@ export class LessonStore {
 
   saveDraft(teamId: number, league: string, rawUpdate: unknown): TeamAutopilotDraft {
     if (!isLeague(league)) {
-      throw new LessonError(404, 'Неизвестная Лига');
+      throw new LessonError(404, 'Неизвестная лига');
     }
     if (!isPlainObject(rawUpdate)) {
       throw new LessonError(400, 'Ожидается JSON-объект');
@@ -476,7 +476,7 @@ export class LessonStore {
       !Array.isArray(program.statements) ||
       !isPlainObject(blocklyState)
     ) {
-      throw new LessonError(400, 'Некорректный черновик Автопилота');
+      throw new LessonError(400, 'Некорректный черновик автопилота');
     }
     const draft: TeamAutopilotDraft = {
       updatedAtIso: new Date(this.now()).toISOString(),
@@ -485,7 +485,7 @@ export class LessonStore {
     };
     const serialized = JSON.stringify(draft);
     if (Buffer.byteLength(serialized) > MAX_BLOCKLY_STATE_BYTES) {
-      throw new LessonError(413, 'Черновик Автопилота слишком большой');
+      throw new LessonError(413, 'Черновик автопилота слишком большой');
     }
     this.db
       .prepare('UPDATE team_leagues SET draft_json = ?, draft_updated_at = ? WHERE team_id = ? AND league = ?')
@@ -499,7 +499,7 @@ export class LessonStore {
     rawBody: unknown,
   ): TeamTestSeriesSubmissionResponse {
     if (!isLeague(league)) {
-      throw new LessonError(404, 'Неизвестная Лига');
+      throw new LessonError(404, 'Неизвестная лига');
     }
     if (!isPlainObject(rawBody)) {
       throw new LessonError(400, 'Ожидается JSON-объект');
@@ -528,7 +528,7 @@ export class LessonStore {
       .prepare('SELECT seed, craft_json FROM team_leagues WHERE team_id = ? AND league = ?')
       .get(teamId, league) as { seed: string; craft_json: string } | undefined;
     if (!initialRow) {
-      throw new LessonError(404, 'Конфигурация Лиги не найдена');
+      throw new LessonError(404, 'Конфигурация лиги не найдена');
     }
 
     const craft = JSON.parse(initialRow.craft_json) as CraftConfig;
@@ -549,7 +549,7 @@ export class LessonStore {
         )
         .get(teamId, league) as TeamLeagueRow | undefined;
       if (!currentRow) {
-        throw new LessonError(404, 'Конфигурация Лиги не найдена');
+        throw new LessonError(404, 'Конфигурация лиги не найдена');
       }
 
       const submissionsCount = currentRow.submissions_count + 1;
@@ -770,20 +770,20 @@ export class LessonStore {
     const hasName = update.name !== undefined;
     const hasHidden = update.hidden !== undefined;
     if (!hasName && !hasHidden) {
-      throw new LessonError(400, 'Укажите новое название или видимость Команды');
+      throw new LessonError(400, 'Укажите новое название или видимость команды');
     }
 
     let nextName: string | undefined;
     if (hasName) {
       if (typeof update.name !== 'string') {
-        throw new LessonError(400, 'Название Команды должно быть строкой');
+        throw new LessonError(400, 'Название команды должно быть строкой');
       }
       nextName = normalizeTeamName(update.name);
       if (nextName.length === 0) {
-        throw new LessonError(400, 'Укажите название Команды');
+        throw new LessonError(400, 'Укажите название команды');
       }
       if (nextName.length > TEAM_NAME_MAX_LENGTH) {
-        throw new LessonError(400, 'Название Команды слишком длинное');
+        throw new LessonError(400, 'Название команды слишком длинное');
       }
     }
 
@@ -805,7 +805,7 @@ export class LessonStore {
           .prepare('SELECT 1 FROM teams WHERE session_id = ? AND name_key = ? AND id != ?')
           .get(team.session_id, nameKey, team.id);
         if (conflict) {
-          throw new LessonError(409, 'Команда с таким названием уже есть в этой Сессии урока');
+          throw new LessonError(409, 'Команда с таким названием уже есть в этой сессии урока');
         }
         this.db
           .prepare('UPDATE teams SET name = ?, name_key = ? WHERE id = ?')
@@ -969,7 +969,7 @@ export class LessonStore {
         },
       };
     }
-    throw new LessonError(500, 'Не удалось подобрать уникальную Конфигурацию аппарата');
+    throw new LessonError(500, 'Не удалось подобрать уникальную конфигурацию аппарата');
   }
 
   private buildTeamPayload(teamId: number, token: string): TeamSessionPayload {

@@ -43,7 +43,7 @@ export function HomePage({
         <div className="brand-eyebrow">Предметная неделя физики и информатики</div>
         <h1 className="home-title">Moonlander</h1>
         <p className="home-subtitle">
-          Образовательная симуляция вертикальной посадки Посадочного модуля на поверхность Луны: от
+          Образовательная симуляция вертикальной посадки посадочного модуля на поверхность Луны: от
           ручного пилотирования к бортовому автопилоту.
         </p>
 
@@ -71,7 +71,7 @@ export function HomePage({
           </div>
 
           {team ? (
-            <div className="team-card" aria-label="Ваша Команда">
+            <div className="team-card" aria-label="Ваша команда">
               <div>
                 <div className="team-card-title">Команда «{team.name}»</div>
                 <div className="team-card-meta">
@@ -79,11 +79,11 @@ export function HomePage({
                 </div>
                 <div className="team-card-pin">
                   ПИН-код для восстановления входа: <code>{team.pin}</code> — запишите его: с ним
-                  прогресс и черновики Автопилота откроются на любом компьютере класса.
+                  прогресс и черновики автопилота откроются на любом компьютере класса.
                 </div>
               </div>
               <button type="button" className="btn btn--secondary btn--small" onClick={onTeamLogout}>
-                Выйти из Команды
+                Выйти из команды
               </button>
             </div>
           ) : (
@@ -91,9 +91,9 @@ export function HomePage({
           )}
 
           <div>
-            <h2>Выберите соревновательную Лигу</h2>
+            <h2>Выберите соревновательную лигу</h2>
             <p className="league-section-hint">
-              Конфигурация Посадочного модуля едина во всех трёх Лигах — переключайте Лигу в любой
+              Конфигурация посадочного модуля едина во всех трёх лигах — переключайте лигу в любой
               момент, чтобы сравнить управление одним и тем же аппаратом при росте реализма физики.
             </p>
           </div>
@@ -103,10 +103,10 @@ export function HomePage({
             onSelectLeague={onSelectLeague}
           />
 
-          <div className="craft-preview-strip" aria-label="Сводка Конфигурации аппарата">
+          <div className="craft-preview-strip" aria-label="Сводка конфигурации аппарата">
             <span>
-              <strong>Ваш Посадочный модуль (един для всех Лиг):</strong> сухая масса{' '}
-              {craft.dryMassKg} кг · топливо {craft.initialFuelKg} кг (Резерв возврата{' '}
+              <strong>Ваш посадочный модуль (един для всех лиг):</strong> сухая масса{' '}
+              {craft.dryMassKg} кг · топливо {craft.initialFuelKg} кг (резерв возврата{' '}
               {craft.returnReserveFuelKg} кг) · F_max {craft.maxThrustN} Н · порог в «
               {descriptor.name}» ≤ {craft.softLandingMaxSpeedMs} м/с
               {craft.maxThrustRateNPerS !== null
@@ -119,12 +119,12 @@ export function HomePage({
             <button type="button" className="btn btn--primary" onClick={onStartFlight}>
               {team
                 ? `Продолжить миссию (${descriptor.name})`
-                : `Запустить «Свободный полёт» (${descriptor.name})`}
+                : `Запустить свободный полёт (${descriptor.name})`}
             </button>
           </div>
         </div>
         <p className="home-footer-link lb-footer-links">
-          <a href="/leaderboard">Табло Предметной недели</a>
+          <a href="/leaderboard">Табло предметной недели</a>
           {team ? (
             <>
               <span>·</span>

@@ -286,7 +286,7 @@ export function TeacherPage() {
                 className="btn btn--cyan btn--small"
                 onClick={() => void handleDownloadWeekCsv()}
               >
-                Скачать CSV Предметной недели
+                Скачать CSV предметной недели
               </button>
               <a
                 className="btn btn--secondary btn--small"
@@ -294,7 +294,7 @@ export function TeacherPage() {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Табло Предметной недели
+                Табло предметной недели
               </a>
               <button type="button" className="btn btn--secondary btn--small" onClick={() => void refresh()}>
                 Обновить
@@ -327,7 +327,7 @@ export function TeacherPage() {
           <div className="mode-panel">
             <form className="team-entry-form" onSubmit={handleCreate}>
               <label className="field field--grow">
-                <span className="field-label">Название новой Сессии урока</span>
+                <span className="field-label">Название новой сессии урока</span>
                 <input
                   className="text-input"
                   value={title}
@@ -338,12 +338,12 @@ export function TeacherPage() {
                 />
               </label>
               <button type="submit" className="btn btn--primary" disabled={busy}>
-                Создать Сессию
+                Создать сессию
               </button>
             </form>
 
             {sessions.length === 0 ? (
-              <p>Сессий пока нет. Создайте первую — код для входа Команд появится в списке.</p>
+              <p>Сессий пока нет. Создайте первую — код для входа команд появится в списке.</p>
             ) : (
               <div className="ts-table-wrap">
                 <table className="session-table">
@@ -409,7 +409,7 @@ export function TeacherPage() {
                                 title={
                                   session.active
                                     ? 'Закрыть вход и приём зачётных попыток'
-                                    : 'Открыть Сессию урока заново'
+                                    : 'Открыть сессию урока заново'
                                 }
                               >
                                 {session.active ? 'Завершить урок' : 'Открыть урок'}
@@ -425,7 +425,7 @@ export function TeacherPage() {
             )}
 
             {sessionDetail && (
-              <section className="teacher-detail-section" aria-label="Мониторинг Команд класса">
+              <section className="teacher-detail-section" aria-label="Мониторинг команд класса">
                 <div className="teacher-detail-header">
                   <div>
                     <h2>
@@ -458,7 +458,7 @@ export function TeacherPage() {
 
                 {sessionDetail.teams.length === 0 ? (
                   <p>
-                    Пока ни одна Команда не вошла по коду{' '}
+                    Пока ни одна команда не вошла по коду{' '}
                     <code>{sessionDetail.session.code}</code>.
                   </p>
                 ) : (

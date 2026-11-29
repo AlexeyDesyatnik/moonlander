@@ -544,7 +544,7 @@ function validateNumericExpression(
       if (!parsed.valid) {
         ctx.errors.push({
           code: 'invalid_formula',
-          message: `Ошибка в Блоке формулы: ${parsed.error.message}`,
+          message: `Ошибка в блоке формулы: ${parsed.error.message}`,
         });
         return;
       }

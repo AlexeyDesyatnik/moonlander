@@ -816,7 +816,7 @@ function evalNode(
           if (right === 0) {
             warnings.push({
               code: 'division_by_zero',
-              message: 'Деление на ноль в Блоке формулы (подставлено значение 0).',
+              message: 'Деление на ноль в блоке формулы (подставлено значение 0).',
             });
             return 0;
           }
@@ -826,7 +826,7 @@ function evalNode(
           if (left === 0 && right < 0) {
             warnings.push({
               code: 'division_by_zero',
-              message: 'Возведение нуля в отрицательную степень в Блоке формулы (подставлено значение 0).',
+              message: 'Возведение нуля в отрицательную степень в блоке формулы (подставлено значение 0).',
             });
             return 0;
           }
@@ -834,7 +834,7 @@ function evalNode(
             warnings.push({
               code: 'domain_error',
               message:
-                'Возведение отрицательного числа в дробную степень в Блоке формулы (подставлено значение 0).',
+                'Возведение отрицательного числа в дробную степень в блоке формулы (подставлено значение 0).',
             });
             return 0;
           }
@@ -844,7 +844,7 @@ function evalNode(
       if (!Number.isFinite(result)) {
         warnings.push({
           code: 'non_finite_result',
-          message: 'Переполнение при вычислении Блока формулы (подставлено значение 0).',
+          message: 'Переполнение при вычислении блока формулы (подставлено значение 0).',
         });
         return 0;
       }
@@ -858,7 +858,7 @@ function evalNode(
           if (x < 0) {
             warnings.push({
               code: 'domain_error',
-              message: 'Квадратный корень из отрицательного числа в Блоке формулы (подставлено значение 0).',
+              message: 'Квадратный корень из отрицательного числа в блоке формулы (подставлено значение 0).',
             });
             return 0;
           }
@@ -870,7 +870,7 @@ function evalNode(
             warnings.push({
               code: 'domain_error',
               message:
-                'Логарифм ln от неположительного числа в Блоке формулы (подставлено значение 0).',
+                'Логарифм ln от неположительного числа в блоке формулы (подставлено значение 0).',
             });
             return 0;
           }
@@ -882,7 +882,7 @@ function evalNode(
           if (!Number.isFinite(result)) {
             warnings.push({
               code: 'non_finite_result',
-              message: 'Переполнение функции exp в Блоке формулы (подставлено значение 0).',
+              message: 'Переполнение функции exp в блоке формулы (подставлено значение 0).',
             });
             return 0;
           }
@@ -908,7 +908,7 @@ export function evaluateFormulaAst(
   if (!Number.isFinite(value)) {
     warnings.push({
       code: 'non_finite_result',
-      message: 'Переполнение при вычислении Блока формулы (подставлено значение 0).',
+      message: 'Переполнение при вычислении блока формулы (подставлено значение 0).',
     });
     return { value: 0, warnings };
   }

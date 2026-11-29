@@ -88,7 +88,7 @@ export function LeaderboardPage() {
       setWeekData(next);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось загрузить табло Предметной недели');
+      setError(err instanceof Error ? err.message : 'Не удалось загрузить табло предметной недели');
     }
   }, []);
 
@@ -104,7 +104,7 @@ export function LeaderboardPage() {
       setError(null);
     } catch (err) {
       setSessionData(null);
-      setError(err instanceof Error ? err.message : 'Не удалось загрузить табло Сессии урока');
+      setError(err instanceof Error ? err.message : 'Не удалось загрузить табло сессии урока');
     }
   }, []);
 
@@ -161,10 +161,10 @@ export function LeaderboardPage() {
             <div className="brand-eyebrow">Соревновательный рейтинг · Moonlander</div>
             <h1 className="home-title">
               {mode === 'week'
-                ? 'Лидерборд Предметной недели'
+                ? 'Лидерборд предметной недели'
                 : sessionData
                   ? `Лидерборд урока: ${sessionData.session.title}`
-                  : 'Лидерборд Сессии урока'}
+                  : 'Лидерборд сессии урока'}
             </h1>
           </div>
           <div className="lb-header-actions">
@@ -212,7 +212,7 @@ export function LeaderboardPage() {
         {mode === 'session' && (
           <form className="team-entry-form" onSubmit={handleOpenSession}>
             <label className="field">
-              <span className="field-label">Код Сессии урока</span>
+              <span className="field-label">Код сессии урока</span>
               <input
                 className="text-input text-input--code"
                 value={codeInput}
@@ -256,7 +256,7 @@ export function LeaderboardPage() {
             </>
           )}
           {myTeam && (
-            <span className="badge badge--green">Ваша Команда: «{myTeam.name}»</span>
+            <span className="badge badge--green">Ваша команда: «{myTeam.name}»</span>
           )}
           {updatedAtIso && <span className="badge">Обновлено: {formatClockTime(updatedAtIso)}</span>}
         </div>
@@ -268,10 +268,10 @@ export function LeaderboardPage() {
         />
 
         <p className="lb-criteria-note">
-          Места распределяются строго по убыванию <strong>Ранга победы</strong> (
-          <em>Посадка с возвратом</em> выше <em>Посадки в один конец</em>), затем по убыванию{' '}
+          Места распределяются строго по убыванию <strong>ранга победы</strong> (
+          <em>посадка с возвратом</em> выше <em>посадки в один конец</em>), затем по убыванию{' '}
           <strong>КПД посадки</strong>, а при равенстве КПД — по меньшему времени от момента входа{' '}
-          <strong>Команды</strong> в свою <strong>Сессию урока</strong>.
+          <strong>команды</strong> в свою <strong>сессию урока</strong>.
         </p>
 
         {error && (
@@ -287,7 +287,7 @@ export function LeaderboardPage() {
           highlightTeamId={myTeam?.id}
           emptyMessage={
             mode === 'session' && !activeSessionCode
-              ? 'Введите 6-значный код Сессии урока, чтобы увидеть живой рейтинг класса.'
+              ? 'Введите 6-значный код сессии урока, чтобы увидеть живой рейтинг класса.'
               : undefined
           }
         />

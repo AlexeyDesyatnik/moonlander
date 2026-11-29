@@ -31,7 +31,7 @@ const STAGES: readonly StageDescriptor[] = [
     id: 'earth_control',
     index: 2,
     label: MISSION_STAGE_LABELS.earth_control,
-    lockHint: `Откроется после 1 Мягкой посадки в Тренажёре или пропуска после ${TRAINER_SKIP_AFTER_ATTEMPTS} завершённых попыток`,
+    lockHint: `Откроется после 1 мягкой посадки в тренажёре или пропуска после ${TRAINER_SKIP_AFTER_ATTEMPTS} завершённых попыток`,
   },
   {
     id: 'autopilot',

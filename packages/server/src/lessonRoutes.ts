@@ -75,7 +75,7 @@ export function registerLessonRoutes(app: FastifyInstance, options: LessonRoutes
     requireTeacher(request);
     const id = Number((request.params as { id: string }).id);
     if (!Number.isInteger(id)) {
-      throw new LessonError(400, 'Некорректный идентификатор Сессии урока');
+      throw new LessonError(400, 'Некорректный идентификатор сессии урока');
     }
     return store.getTeacherSessionDetail(id);
   });
@@ -94,7 +94,7 @@ export function registerLessonRoutes(app: FastifyInstance, options: LessonRoutes
     requireTeacher(request);
     const id = Number((request.params as { id: string }).id);
     if (!Number.isInteger(id)) {
-      throw new LessonError(400, 'Некорректный идентификатор Команды');
+      throw new LessonError(400, 'Некорректный идентификатор команды');
     }
     return store.moderateTeam(id, request.body);
   });
@@ -103,7 +103,7 @@ export function registerLessonRoutes(app: FastifyInstance, options: LessonRoutes
     requireTeacher(request);
     const id = Number((request.params as { id: string }).id);
     if (!Number.isInteger(id)) {
-      throw new LessonError(400, 'Некорректный идентификатор Сессии урока');
+      throw new LessonError(400, 'Некорректный идентификатор сессии урока');
     }
     const { filename, csv } = store.exportSessionCsv(id);
     return reply
@@ -152,7 +152,7 @@ export function registerLessonRoutes(app: FastifyInstance, options: LessonRoutes
     const body = bodyObject(request);
     const teamId = body.teamId;
     if (typeof teamId !== 'number' || !Number.isInteger(teamId)) {
-      throw new LessonError(400, 'Выберите Команду');
+      throw new LessonError(400, 'Выберите команду');
     }
     return store.recoverTeam(
       requireString(body, 'sessionCode'),
@@ -167,7 +167,7 @@ export function registerLessonRoutes(app: FastifyInstance, options: LessonRoutes
     const token = bearerToken(request);
     const resolved = token ? store.resolveToken(token, 'team') : undefined;
     if (!token || !resolved || resolved.teamId === null) {
-      throw new LessonError(401, 'Сеанс Команды недействителен. Войдите заново.');
+      throw new LessonError(401, 'Сеанс команды недействителен. Войдите заново.');
     }
     return { teamId: resolved.teamId, token };
   }

@@ -7,7 +7,7 @@ interface LeagueSwitcherProps {
 
 export function LeagueSelectionCards({ selectedLeague, onSelectLeague }: LeagueSwitcherProps) {
   return (
-    <div className="league-cards-grid" role="group" aria-label="Выбор соревновательной Лиги">
+    <div className="league-cards-grid" role="group" aria-label="Выбор соревновательной лиги">
       {LEAGUES.map((leagueId) => {
         const descriptor = LEAGUE_DESCRIPTORS[leagueId];
         const active = selectedLeague === leagueId;
@@ -34,7 +34,7 @@ export function LeagueSelectionCards({ selectedLeague, onSelectLeague }: LeagueS
 
 export function LeagueTopbarSwitch({ selectedLeague, onSelectLeague }: LeagueSwitcherProps) {
   return (
-    <div className="league-pill-group" role="group" aria-label="Переключение Лиги">
+    <div className="league-pill-group" role="group" aria-label="Переключение лиги">
       <span className="league-pill-prefix">Лига:</span>
       {LEAGUES.map((leagueId) => {
         const descriptor = LEAGUE_DESCRIPTORS[leagueId];

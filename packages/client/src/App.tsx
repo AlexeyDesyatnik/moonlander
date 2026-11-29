@@ -276,11 +276,11 @@ function MissionApp() {
         <section className="home-card">
           <h1 className="home-title">Moonlander</h1>
           {restoreState === 'loading' ? (
-            <p className="home-subtitle">Восстанавливаем сеанс Команды…</p>
+            <p className="home-subtitle">Восстанавливаем сеанс команды…</p>
           ) : (
             <>
               <p className="home-subtitle">
-                Нет связи с сервером. Прогресс Команды сохранён, попробуйте ещё раз.
+                Нет связи с сервером. Прогресс команды сохранён, попробуйте ещё раз.
               </p>
               <div className="badge-row">
                 <button
@@ -295,7 +295,7 @@ function MissionApp() {
                   className="btn btn--secondary"
                   onClick={() => void leaveTeam(false)}
                 >
-                  Выйти из Команды
+                  Выйти из команды
                 </button>
               </div>
             </>

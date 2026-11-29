@@ -61,7 +61,7 @@ export function TeamEntryPanel({ onEntered }: TeamEntryPanelProps) {
       setSelectedTeamId(list[0]?.id ?? null);
       setPin('');
       if (list.length === 0) {
-        setError('В этой Сессии урока ещё нет Команд');
+        setError('В этой сессии урока ещё нет команд');
       }
     });
   }
@@ -84,7 +84,7 @@ export function TeamEntryPanel({ onEntered }: TeamEntryPanelProps) {
   }
 
   return (
-    <section className="team-entry" aria-label="Вход Команды в Сессию урока">
+    <section className="team-entry" aria-label="Вход команды в сессию урока">
       <div className="team-entry-tabs" role="tablist">
         <button
           type="button"
@@ -93,7 +93,7 @@ export function TeamEntryPanel({ onEntered }: TeamEntryPanelProps) {
           className={`team-entry-tab ${tab === 'join' ? 'team-entry-tab--active' : ''}`}
           onClick={() => switchTab('join')}
         >
-          Войти в Сессию урока
+          Войти в сессию урока
         </button>
         <button
           type="button"
@@ -109,7 +109,7 @@ export function TeamEntryPanel({ onEntered }: TeamEntryPanelProps) {
       {tab === 'join' ? (
         <form className="team-entry-form" onSubmit={handleJoin}>
           <label className="field">
-            <span className="field-label">Код Сессии урока</span>
+            <span className="field-label">Код сессии урока</span>
             <input
               className="text-input text-input--code"
               value={code}
@@ -123,7 +123,7 @@ export function TeamEntryPanel({ onEntered }: TeamEntryPanelProps) {
             />
           </label>
           <label className="field field--grow">
-            <span className="field-label">Название Команды</span>
+            <span className="field-label">Название команды</span>
             <input
               className="text-input"
               value={teamName}
@@ -142,7 +142,7 @@ export function TeamEntryPanel({ onEntered }: TeamEntryPanelProps) {
         <div className="team-entry-recover">
           <form className="team-entry-form" onSubmit={handleLoadTeams}>
             <label className="field">
-              <span className="field-label">Код Сессии урока</span>
+              <span className="field-label">Код сессии урока</span>
               <input
                 className="text-input text-input--code"
                 value={code}
@@ -156,14 +156,14 @@ export function TeamEntryPanel({ onEntered }: TeamEntryPanelProps) {
               />
             </label>
             <button type="submit" className="btn btn--secondary" disabled={busy}>
-              Показать Команды
+              Показать команды
             </button>
           </form>
 
           {teams !== null && teams.length > 0 && (
             <form className="team-entry-form" onSubmit={handleRecover}>
               <label className="field field--grow">
-                <span className="field-label">Ваша Команда</span>
+                <span className="field-label">Ваша команда</span>
                 <select
                   className="text-input"
                   value={selectedTeamId ?? ''}
