@@ -89,8 +89,52 @@ docker compose run --rm -T -v "$(pwd)/backups:/backups:ro" --entrypoint sh app -
 docker compose start app
 ```
 
+## Автоматический деплой через GitHub Actions (GHCR + SSH)
+
+Чтобы не собирать Docker-образ вручную на VPS при каждом обновлении, в репозитории настроен workflow [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml). Он запускается вручную кнопкой в GitHub и делает следующее:
+
+1. Прогоняет `npm run typecheck` и `npm test` на раннере GitHub.
+2. Собирает Docker-образ и публикует его в GitHub Container Registry (`ghcr.io/alexeydesyatnik/moonlander`) с тегами `sha-<коммит>` и `latest`.
+3. Подключается по SSH к VPS, синхронизирует `docker-compose.yml`, `Caddyfile` и `scripts/deploy-remote.sh` (файл `.env` на сервере не трогает).
+4. Скачивает новый образ, делает горячий бэкап SQLite в `./backups/pre-deploy-*.db` (хранит последние 10), перезапускает контейнеры без сборки, перезагружает Caddy и проверяет `/api/health`.
+
+### Одноразовая настройка
+
+1. **Создайте отдельный SSH-ключ для деплоя** (на VPS или локально, без passphrase):
+
+   ```bash
+   ssh-keygen -t ed25519 -f ~/.ssh/moonlander_deploy -N "" -C "github-actions-moonlander"
+   ```
+
+   Добавьте публичный ключ (`~/.ssh/moonlander_deploy.pub`) в `~/.ssh/authorized_keys` того пользователя на VPS, у которого есть права запускать `docker compose` (он должен состоять в группе `docker` или быть `root`).
+
+2. **Добавьте секреты в GitHub** (`Settings` → `Secrets and variables` → `Actions` → `New repository secret`):
+
+   | Секрет | Обязателен | Пример / описание |
+   | --- | --- | --- |
+   | `VPS_HOST` | Да | IP-адрес или домен VPS (`203.0.113.10`) |
+   | `VPS_USER` | Да | SSH-пользователь (`root` или `deploy`) |
+   | `VPS_SSH_KEY` | Да | Полное содержимое приватного ключа (`~/.ssh/moonlander_deploy`) |
+   | `VPS_APP_DIR` | Да | Путь к каталогу с `.env` на VPS (например `/root/moonlander` или `/opt/moonlander`) |
+   | `VPS_PORT` | Нет | SSH-порт, если отличается от `22` |
+   | `VPS_SSH_KNOWN_HOSTS` | Нет | Строка из `ssh-keyscan -H <VPS_HOST>` для строгой фиксации отпечатка хоста |
+
+   > Для приватных репозиториев отдельный токен для GHCR не требуется: workflow передаёт временный `GITHUB_TOKEN` по stdin и сразу выполняет `docker logout ghcr.io` после скачивания образа.
+
+### Как задеплоить новую версию
+
+1. Запушьте изменения в нужную ветку (обычно `main`).
+2. Откройте в GitHub вкладку **Actions** → **Deploy to VPS** → **Run workflow**.
+3. Оставьте поле `image_tag` пустым и нажмите **Run workflow**.
+
+### Как откатиться на предыдущую версию
+
+1. Откройте **Actions** → **Deploy to VPS** → **Run workflow**.
+2. В поле `image_tag` укажите тег нужной прошлой сборки (например `sha-a1b2c3d` — его можно посмотреть в сводке прошлого запуска или в разделе **Packages** репозитория).
+3. Workflow пропустит сборку, сразу скачает указанный образ на VPS, сделает бэкап текущей БД и перезапустит сервис.
+
 ## Обновление и обслуживание
 
 - **Просмотр логов**: `docker compose logs -f app caddy`
-- **Обновление до новой версии**: `git pull && docker compose up -d --build` (том `moonlander_data` и сертификаты в `caddy_data` сохраняются).
+- **Ручное обновление без GitHub Actions**: `git pull && docker compose up -d --build` (том `moonlander_data` и сертификаты в `caddy_data` сохраняются).
 - **Остановка**: `docker compose down` (данные в именованных томах не удаляются).

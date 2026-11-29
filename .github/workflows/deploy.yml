@@ -1,0 +1,192 @@
+name: Deploy to VPS
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Откат: существующий тег в GHCR (например sha-a1b2c3d). Оставьте пустым для сборки и деплоя текущей ветки."
+        required: false
+        default: ""
+        type: string
+      skip_tests:
+        description: "Пропустить typecheck и тесты перед сборкой (только для экстренного деплоя)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Typecheck & Unit Tests
+    if: ${{ inputs.image_tag == '' && !inputs.skip_tests }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run unit & integration tests
+        run: npm test
+
+  build:
+    name: Build & Push Image to GHCR
+    needs: verify
+    if: ${{ inputs.image_tag == '' && (needs.verify.result == 'success' || needs.verify.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare image metadata
+        id: meta
+        run: |
+          REPO_LOWER="$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          echo "repo=ghcr.io/${REPO_LOWER}" >> "${GITHUB_OUTPUT}"
+          echo "tag=sha-${SHORT_SHA}" >> "${GITHUB_OUTPUT}"
+          echo "image=ghcr.io/${REPO_LOWER}:sha-${SHORT_SHA}" >> "${GITHUB_OUTPUT}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.tag }}
+            ${{ steps.meta.outputs.repo }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to VPS via SSH
+    needs: [verify, build]
+    if: ${{ !cancelled() && (needs.verify.result == 'success' || needs.verify.result == 'skipped') && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve target image
+        id: target
+        env:
+          INPUT_TAG: ${{ inputs.image_tag }}
+          BUILT_IMAGE: ${{ needs.build.outputs.image }}
+        run: |
+          if [[ -n "${INPUT_TAG}" ]]; then
+            if [[ ! "${INPUT_TAG}" =~ ^[a-zA-Z0-9._-]+$ ]]; then
+              echo "ERROR: Invalid image_tag '${INPUT_TAG}'." >&2
+              exit 1
+            fi
+            REPO_LOWER="$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+            echo "image=ghcr.io/${REPO_LOWER}:${INPUT_TAG}" >> "${GITHUB_OUTPUT}"
+          else
+            echo "image=${BUILT_IMAGE}" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Validate deployment secrets
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}
+        run: |
+          missing=()
+          [[ -z "${VPS_HOST}" ]] && missing+=(VPS_HOST)
+          [[ -z "${VPS_USER}" ]] && missing+=(VPS_USER)
+          [[ -z "${VPS_SSH_KEY}" ]] && missing+=(VPS_SSH_KEY)
+          [[ -z "${VPS_APP_DIR}" ]] && missing+=(VPS_APP_DIR)
+          if [[ "${#missing[@]}" -gt 0 ]]; then
+            echo "ERROR: Missing required GitHub Actions secret(s): ${missing[*]}" >&2
+            echo "See docs/deploy-vps.md for setup instructions." >&2
+            exit 1
+          fi
+
+      - name: Configure SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${VPS_SSH_KEY}" | tr -d '\r' > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [[ -n "${VPS_SSH_KNOWN_HOSTS}" ]]; then
+            printf '%s\n' "${VPS_SSH_KNOWN_HOSTS}" | tr -d '\r' > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "${VPS_PORT}" -H "${VPS_HOST}" >> ~/.ssh/known_hosts
+          fi
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Sync deployment files & run remote deploy
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}
+          MOONLANDER_IMAGE: ${{ steps.target.outputs.image }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REMOTE_DIR_ESCAPED="${VPS_APP_DIR/#\~/\$HOME}"
+          SSH_OPTS=(-i ~/.ssh/id_deploy -o BatchMode=yes -o ConnectTimeout=15)
+
+          ssh "${SSH_OPTS[@]}" -p "${VPS_PORT}" "${VPS_USER}@${VPS_HOST}" \
+            "mkdir -p \"${REMOTE_DIR_ESCAPED}/scripts\""
+
+          scp "${SSH_OPTS[@]}" -P "${VPS_PORT}" \
+            docker-compose.yml \
+            Caddyfile \
+            "${VPS_USER}@${VPS_HOST}:${VPS_APP_DIR}/"
+
+          scp "${SSH_OPTS[@]}" -P "${VPS_PORT}" \
+            scripts/deploy-remote.sh \
+            "${VPS_USER}@${VPS_HOST}:${VPS_APP_DIR}/scripts/deploy-remote.sh"
+
+          printf '%s' "${GHCR_TOKEN}" | ssh "${SSH_OPTS[@]}" -p "${VPS_PORT}" "${VPS_USER}@${VPS_HOST}" \
+            "chmod +x \"${REMOTE_DIR_ESCAPED}/scripts/deploy-remote.sh\" && GHCR_TOKEN_STDIN=1 GHCR_USER='${GHCR_USER}' MOONLANDER_IMAGE='${MOONLANDER_IMAGE}' APP_DIR=\"${REMOTE_DIR_ESCAPED}\" bash \"${REMOTE_DIR_ESCAPED}/scripts/deploy-remote.sh\""
+
+      - name: Write deployment summary
+        if: success()
+        env:
+          MOONLANDER_IMAGE: ${{ steps.target.outputs.image }}
+        run: |
+          {
+            echo "### Деплой успешно завершён"
+            echo ""
+            echo "- **Образ:** \`${MOONLANDER_IMAGE}\`"
+            echo "- **Ветка / коммит:** \`${GITHUB_REF_NAME}\` (\`${GITHUB_SHA:0:7}\`)"
+            echo "- **Откат:** при необходимости запустите этот же workflow и укажите прошлый тег \`sha-...\` в поле \`image_tag\`."
+          } >> "${GITHUB_STEP_SUMMARY}"

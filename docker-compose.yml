@@ -1,5 +1,6 @@
 services:
   app:
+    image: ${MOONLANDER_IMAGE:-ghcr.io/alexeydesyatnik/moonlander:latest}
     build:
       context: .
       dockerfile: Dockerfile
