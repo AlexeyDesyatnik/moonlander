@@ -6,6 +6,7 @@ import {
 } from '@moonlander/shared';
 import {
   drawLanderSilhouette,
+  LANDER_HEIGHT_PX,
   prepareHiDpiCanvas,
   readCanvasTheme,
   useCanvasLayout,
@@ -37,6 +38,9 @@ const STARS: ReadonlyArray<readonly [number, number, number]> = [
   [0.31, 0.36, 1.2],
 ];
 
+const LANDER_CALLOUT_Y_OFFSET = 27;
+const LANDER_CALLOUT_X_OFFSET = 22;
+
 function drawCrashBurst(ctx: CanvasRenderingContext2D, x: number, y: number): void {
   ctx.lineWidth = 2;
   for (const angle of [-2.6, -2.0, -1.5, -1.1, -0.5]) {
@@ -56,7 +60,6 @@ function drawGhostLander(
   craft: CraftConfig,
   tag: string,
 ) {
-  const bodyBottomY = feetY - 14;
   const thrustRatio = craft.maxThrustN > 0 ? ghostState.actualThrustN / craft.maxThrustN : 0;
 
   drawLanderSilhouette(ctx, theme, {
@@ -75,10 +78,10 @@ function drawGhostLander(
   }
 
   const tagX = centerX + 36;
-  const tagY = bodyBottomY - 14;
+  const tagY = feetY - LANDER_CALLOUT_Y_OFFSET;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(centerX + 18, tagY);
+  ctx.moveTo(centerX + LANDER_CALLOUT_X_OFFSET, tagY);
   ctx.lineTo(tagX - 4, tagY);
   ctx.stroke();
 
@@ -133,7 +136,7 @@ export function LanderCanvas({
     }
 
     const groundY = height - 64;
-    const topMargin = 32;
+    const topMargin = LANDER_HEIGHT_PX + 4;
     const usableHeight = groundY - topMargin;
     const ceilingM = state.initialAltitudeM * ALTITUDE_CEILING_MULTIPLIER;
     const maxObservedAlt = Math.max(state.altitudeM, ghostState ? ghostState.altitudeM : 0);
@@ -230,7 +233,6 @@ export function LanderCanvas({
       }
     }
 
-    const bodyBottomY = feetY - 14;
     const thrustRatio = craft.maxThrustN > 0 ? state.actualThrustN / craft.maxThrustN : 0;
     const flicker = 0.92 + 0.16 * Math.abs(Math.sin(state.timeS * 47));
     const crashed = state.outcome.kind === 'hard_crash';
@@ -244,11 +246,11 @@ export function LanderCanvas({
     // Primary lander callout tag when comparing against ghost
     if (ghostState && primaryTag) {
       const tagX = centerX - 36;
-      const tagY = bodyBottomY - 14;
+      const tagY = feetY - LANDER_CALLOUT_Y_OFFSET;
       ctx.strokeStyle = theme.accentAmber;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(centerX - 18, tagY);
+      ctx.moveTo(centerX - LANDER_CALLOUT_X_OFFSET, tagY);
       ctx.lineTo(tagX + 4, tagY);
       ctx.stroke();
 

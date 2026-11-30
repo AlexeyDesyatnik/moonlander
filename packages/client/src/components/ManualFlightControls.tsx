@@ -11,14 +11,19 @@ export function describeDescentSpeed(descentSpeedMs: number, craft: CraftConfig)
         ? 'metric-value--danger'
         : 'metric-value--warn';
 
-  const speedDirection =
+  const [speedDirectionSymbol, speedDirectionLabel] =
     descentSpeedMs > 0.05
-      ? '↓ снижение к Луне'
+      ? ['↓', 'снижение к Луне']
       : descentSpeedMs < -0.05
-        ? '↑ подъём вверх'
-        : '≈ зависание';
+        ? ['↑', 'подъём вверх']
+        : ['≈', 'зависание'];
 
-  return { speedClass, speedDirection };
+  return {
+    speedClass,
+    speedDirection: `${speedDirectionSymbol} ${speedDirectionLabel}`,
+    speedDirectionSymbol,
+    speedDirectionLabel,
+  };
 }
 
 export function useManualThrottleShortcuts(

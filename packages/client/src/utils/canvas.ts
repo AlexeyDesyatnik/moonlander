@@ -10,6 +10,9 @@ export function readCanvasTheme() {
     bgSurface: token('--bg-surface'),
     bgSurfaceHover: token('--bg-surface-hover'),
     lunarSurface: token('--lunar-surface'),
+    landerEnamelLight: token('--lander-enamel-light'),
+    landerEnamel: token('--lander-enamel'),
+    landerEnamelShadow: token('--lander-enamel-shadow'),
     borderHairline: token('--border-hairline'),
     borderStrong: token('--border-strong'),
     textPrimary: token('--text-primary'),
@@ -81,6 +84,11 @@ interface LanderPose {
   readonly crashed?: boolean;
 }
 
+// The drawing is anchored at the landing pads, with the antenna at the top.
+export const LANDER_HEIGHT_PX = 60;
+
+type LanderPoint = readonly [number, number];
+
 export function drawLanderSilhouette(
   ctx: CanvasRenderingContext2D,
   theme: CanvasTheme,
@@ -96,98 +104,136 @@ export function drawLanderSilhouette(
   ctx.translate(x, y);
   ctx.rotate(angle);
   ctx.scale(scale, scale);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
 
-  const bodyBottomY = -14;
-  const outline = ghost ? theme.accentTelemetry : theme.textPrimary;
+  const nozzleTopY = -14;
+  const nozzleExitY = nozzleTopY + 6;
 
   if (plumeLength > 0) {
-    const nozzleY = bodyBottomY + 5;
     const drawPlume = (halfWidth: number, length: number) => {
       ctx.beginPath();
-      ctx.moveTo(-halfWidth, nozzleY);
-      ctx.lineTo(halfWidth, nozzleY);
-      ctx.lineTo(0, nozzleY + length);
+      ctx.moveTo(-halfWidth, nozzleExitY);
+      ctx.lineTo(halfWidth, nozzleExitY);
+      ctx.lineTo(0, nozzleExitY + length);
       ctx.closePath();
       ctx.fill();
     };
     ctx.fillStyle = ghost ? theme.accentTelemetry : theme.accentAmber;
     ctx.globalAlpha = opacity * (ghost ? 0.4 : 0.8);
-    drawPlume(7, plumeLength);
+    drawPlume(5, plumeLength);
     if (!ghost) {
       ctx.fillStyle = theme.textPrimary;
       ctx.globalAlpha = opacity;
-      drawPlume(3.5, plumeLength * 0.45);
+      drawPlume(2.5, plumeLength * 0.45);
     }
     ctx.globalAlpha = opacity;
   }
 
-  if (ghost) {
-    ctx.setLineDash([4, 3]);
-  }
+  ctx.setLineDash(ghost ? [3, 2] : []);
 
-  ctx.strokeStyle = ghost ? outline : theme.textSecondary;
-  ctx.lineWidth = ghost ? 1.8 : 2.5;
-  ctx.beginPath();
-  ctx.moveTo(-13, bodyBottomY - 2);
-  ctx.lineTo(-24, 0);
-  ctx.moveTo(13, bodyBottomY - 2);
-  ctx.lineTo(24, 0);
-  ctx.stroke();
-
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = ghost ? 1.8 : 3;
-  ctx.beginPath();
-  ctx.moveTo(-29, 0);
-  ctx.lineTo(-19, 0);
-  ctx.moveTo(19, 0);
-  ctx.lineTo(29, 0);
-  ctx.stroke();
-
-  ctx.fillStyle = ghost ? theme.accentTelemetry : theme.textMuted;
-  if (ghost) {
-    ctx.globalAlpha = opacity * 0.4;
-  }
-  ctx.beginPath();
-  ctx.moveTo(-6, bodyBottomY);
-  ctx.lineTo(6, bodyBottomY);
-  ctx.lineTo(9, bodyBottomY + 6);
-  ctx.lineTo(-9, bodyBottomY + 6);
-  ctx.closePath();
-  ctx.fill();
-  ctx.globalAlpha = opacity;
-
-  const fillAndStroke = () => {
-    if (ghost) {
-      ctx.globalAlpha = opacity * 0.16;
-    }
+  const paintShape = (fill: string) => {
+    ctx.fillStyle = ghost ? theme.accentTelemetry : fill;
+    ctx.globalAlpha = ghost ? opacity * 0.16 : opacity;
     ctx.fill();
     ctx.globalAlpha = opacity;
+    ctx.strokeStyle = ghost ? theme.accentTelemetry : theme.borderStrong;
+    ctx.lineWidth = ghost ? 1.2 : 0.8;
     ctx.stroke();
   };
 
-  ctx.fillStyle = ghost ? theme.accentTelemetry : crashed ? theme.statusDanger : theme.accentAmber;
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.roundRect(-16, bodyBottomY - 14, 32, 14, 3);
-  fillAndStroke();
-
-  ctx.fillStyle = outline;
-  ctx.strokeStyle = ghost ? outline : theme.textMuted;
-  ctx.beginPath();
-  ctx.moveTo(-13, bodyBottomY - 14);
-  ctx.lineTo(-9, bodyBottomY - 30);
-  ctx.lineTo(9, bodyBottomY - 30);
-  ctx.lineTo(13, bodyBottomY - 14);
-  ctx.closePath();
-  fillAndStroke();
-
-  if (!ghost) {
-    ctx.fillStyle = theme.accentTelemetry;
+  const polygon = (fill: string, first: LanderPoint, ...points: LanderPoint[]) => {
     ctx.beginPath();
-    ctx.roundRect(-6, bodyBottomY - 25, 12, 6, 2);
+    ctx.moveTo(...first);
+    for (const point of points) ctx.lineTo(...point);
+    ctx.closePath();
+    paintShape(fill);
+  };
+
+  const ellipse = (cx: number, cy: number, rx: number, ry: number, fill: string) => {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    paintShape(fill);
+  };
+
+  const line = (from: LanderPoint, to: LanderPoint, color: string, width: number) => {
+    ctx.beginPath();
+    ctx.moveTo(...from);
+    ctx.lineTo(...to);
+    ctx.strokeStyle = ghost ? theme.accentTelemetry : color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  };
+
+  const leg = (mount: LanderPoint, pad: LanderPoint, brace: LanderPoint, metal: string) => {
+    const [padX, padY] = pad;
+    const joint: LanderPoint = [0.4 * mount[0] + 0.6 * padX, 0.4 * mount[1] + 0.6 * padY];
+    if (!ghost) line(brace, joint, theme.textMuted, 1.3);
+    line(mount, [padX, padY - 1], metal, 1.8);
+    ellipse(padX, padY, 4.1, 1.4, metal);
+  };
+
+  const tank = (cx: number, cy: number, radius: number) => {
+    ellipse(cx, cy, radius, radius, theme.landerEnamel);
+    if (!ghost) {
+      ctx.beginPath();
+      ctx.ellipse(
+        cx - radius * 0.14,
+        cy - radius * 0.2,
+        radius * 0.69,
+        radius * 0.65,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fillStyle = theme.landerEnamelLight;
+      ctx.fill();
+    }
+  };
+
+  leg([-10, -20], [-17, -8], [-4, -17], theme.textMuted);
+  leg([10, -20], [19, -8], [3, -17], theme.textMuted);
+
+  // Seen from above, the nozzle shows its bell wall rather than its opening.
+  ctx.beginPath();
+  ctx.moveTo(-2.5, nozzleTopY);
+  ctx.lineTo(2.5, nozzleTopY);
+  ctx.bezierCurveTo(2.5, -12, 3.2, -10, 5, nozzleExitY);
+  ctx.quadraticCurveTo(0, nozzleExitY + 0.6, -5, nozzleExitY);
+  ctx.bezierCurveTo(-3.2, -10, -2.5, -12, -2.5, nozzleTopY);
+  ctx.closePath();
+  paintShape(theme.textMuted);
+  if (!ghost) line([-1.4, nozzleTopY + 0.6], [-3.2, nozzleExitY - 0.7], theme.textSecondary, 0.65);
+
+  // Landing stage, with the front struts and tanks covering the far side.
+  const platformColor = crashed ? theme.statusDanger : theme.landerEnamelShadow;
+  polygon(platformColor, [-20, -25], [16, -25], [22, -19], [14, -14], [-13, -14], [-21, -18]);
+  polygon(theme.landerEnamel, [-20, -25], [-10, -29], [13, -29], [21, -23], [14, -20], [-15, -20]);
+  leg([-15, -20], [-26, -1.8], [-8, -15], theme.textPrimary);
+  leg([15, -20], [26, -1.8], [8, -15], theme.textPrimary);
+  tank(-13, -24.5, 8.1);
+  tank(14, -24, 8.5);
+
+  // Ascent stage and sample-return capsule.
+  polygon(theme.textSecondary, [-6.5, -39], [5.5, -39], [8.5, -21], [-8.5, -21]);
+  if (!ghost) {
+    ctx.beginPath();
+    ctx.moveTo(-4.8, -39);
+    ctx.lineTo(-0.5, -39);
+    ctx.lineTo(-0.5, -23);
+    ctx.lineTo(-6, -23);
+    ctx.closePath();
+    ctx.fillStyle = theme.textPrimary;
     ctx.fill();
+    line([-7, -28], [7, -28], theme.borderStrong, 0.85);
+    line([16, -24], [20, -18], theme.textPrimary, 1.1);
+    line([20, -18], [20, -9], theme.textSecondary, 1.1);
   }
+  tank(-6.5, -42, 4.4);
+  tank(7, -42, 4.6);
+  polygon(theme.textPrimary, [-3.3, -49], [3.3, -49], [3.3, -41.5], [-3.3, -41.5]);
+  tank(0, -52, 5.9);
+  line([-4.5, -53], [9.6, -59], theme.textPrimary, 0.8);
 
   ctx.restore();
 }

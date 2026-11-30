@@ -159,7 +159,10 @@ export function TrainerFlightPage({
   const isFinished = flightState.outcome.kind !== 'in_flight';
   const earthControlUnlocked = isStageUnlocked(progression, 'earth_control');
   const skipAvailable = canSkipTrainer(progression);
-  const { speedClass, speedDirection } = describeDescentSpeed(flightState.descentSpeedMs, craft);
+  const { speedClass, speedDirectionSymbol, speedDirectionLabel } = describeDescentSpeed(
+    flightState.descentSpeedMs,
+    craft,
+  );
 
   const renderFailureActions = () => (
     <div className="outcome-actions">
@@ -184,7 +187,7 @@ export function TrainerFlightPage({
   );
 
   return (
-    <div className="flight-shell">
+    <div className="flight-shell flight-shell--trainer">
       <header className="topbar">
         <div className="topbar-left">
           <span className="topbar-title">Moonlander</span>
@@ -226,8 +229,8 @@ export function TrainerFlightPage({
 
       <main className="flight-grid">
         <div className="left-column">
-          <CraftPassportCard craft={craft} currentFuelKg={flightState.fuelKg} />
           <KeyboardControlsCard />
+          <CraftPassportCard craft={craft} currentFuelKg={flightState.fuelKg} />
         </div>
 
         <section
@@ -308,21 +311,24 @@ export function TrainerFlightPage({
 
           <div className="instruments-strip">
             <div className="metric-card">
-              <div className="metric-label">Высота h</div>
+              <div className="metric-label">Высота</div>
               <div className="metric-value">{flightState.altitudeM.toFixed(1)} м</div>
               <div className="metric-sub">Время: {flightState.timeS.toFixed(1)} с</div>
             </div>
 
             <div className="metric-card">
-              <div className="metric-label">Скорость спуска v</div>
+              <div className="metric-label">Скорость спуска</div>
               <div className={`metric-value ${speedClass}`}>
                 {flightState.descentSpeedMs.toFixed(1)} м/с
+                <span className="trainer-speed-direction" role="img" aria-label={speedDirectionLabel}>
+                  {speedDirectionSymbol}
+                </span>
               </div>
-              <div className="metric-sub">{speedDirection}</div>
+              <div className="metric-sub">При касании ≤ {craft.softLandingMaxSpeedMs} м/с</div>
             </div>
 
             <div className="metric-card">
-              <div className="metric-label">Топливо m_fuel</div>
+              <div className="metric-label">Топливо</div>
               <div className="metric-value">{flightState.fuelKg.toFixed(1)} кг</div>
               <div className="fuel-bar-track" aria-hidden="true">
                 <div
@@ -338,7 +344,7 @@ export function TrainerFlightPage({
             </div>
 
             <div className="metric-card">
-              <div className="metric-label">Фактическая тяга F</div>
+              <div className="metric-label">Фактическая тяга</div>
               <div className="metric-value">{flightState.actualThrustN.toFixed(0)} Н</div>
               <div className="metric-sub">
                 {flightState.fuelKg <= 0 && !isFinished

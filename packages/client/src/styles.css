@@ -63,6 +63,11 @@
   --bg-surface-hover: #1d242e;
   --lunar-surface: #3d4249;
 
+  /* Warm enamel on the lander */
+  --lander-enamel-light: #eeead4;
+  --lander-enamel: #c6c2aa;
+  --lander-enamel-shadow: #85806d;
+
   /* Structural hairlines */
   --border-hairline: #232a35;
   --border-strong: #343f4f;
@@ -869,6 +874,17 @@ button {
   color: var(--accent-amber);
 }
 
+.flight-shell--trainer .keyboard-card {
+  border-color: var(--border-hairline);
+}
+
+.flight-shell--trainer .keyboard-card .panel-title {
+  color: var(--text-primary);
+  font-size: 15px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
 .hotkey-list {
   display: flex;
   flex-direction: column;
@@ -959,6 +975,39 @@ button {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.flight-shell--trainer .instruments-strip {
+  gap: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-xs);
+}
+
+.flight-shell--trainer .metric-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.flight-shell--trainer .metric-card + .metric-card {
+  border-left: 1px solid var(--border-hairline);
+}
+
+.flight-shell--trainer .metric-label {
+  font-size: 12px;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: normal;
+}
+
+.flight-shell--trainer .metric-sub {
+  white-space: normal;
+}
+
+.trainer-speed-direction {
+  margin-inline-start: 6px;
+  font-size: 12px;
 }
 
 .metric-value--ok,
@@ -1851,6 +1900,14 @@ button {
 
   .instruments-strip {
     grid-template-columns: repeat(2, 1fr);
+  }
+
+  .flight-shell--trainer .metric-card:nth-child(3) {
+    border-left: 0;
+  }
+
+  .flight-shell--trainer .metric-card:nth-child(n+3) {
+    border-top: 1px solid var(--border-hairline);
   }
 }
 
