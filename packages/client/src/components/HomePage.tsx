@@ -1,12 +1,28 @@
 import {
   LEAGUE_DESCRIPTORS,
+  MISSION_STAGE_LABELS,
   VICTORY_RANK_LABELS,
   type League,
   type TeamLeagueBestResult,
   type TeamSessionPayload,
 } from '@moonlander/shared';
-import { LeagueSelectionCards } from './LeagueSwitcher.js';
+import { LeagueSelectionList } from './LeagueSwitcher.js';
 import { TeamEntryPanel } from './TeamEntryPanel.js';
+
+const MISSION_ROUTE = [
+  {
+    title: MISSION_STAGE_LABELS.trainer,
+    instruction: 'Управляйте тягой вручную и добейтесь мягкой посадки.',
+  },
+  {
+    title: MISSION_STAGE_LABELS.earth_control,
+    instruction: 'Попробуйте посадить модуль с задержкой отклика около 2,6 с.',
+  },
+  {
+    title: MISSION_STAGE_LABELS.autopilot,
+    instruction: 'Соберите автопилот и пройдите испытательную серию.',
+  },
+] as const;
 
 export interface HomeTeamInfo {
   readonly name: string;
@@ -40,45 +56,26 @@ export function HomePage({
     <main className="home-page">
       <section className="home-console">
         <header className="home-header">
-          <div className="home-header-main">
-            <h1 className="home-title">Moonlander</h1>
-            <p className="home-subtitle">
-              Симуляция вертикальной посадки посадочного модуля на Луну: от ручного пилотирования к
-              бортовому автопилоту.
-            </p>
-          </div>
-          <div className="status-strip" aria-label="Статус миссии">
-            <div className="status-strip-cell">
-              <span className="status-strip-key">Режим</span>
-              <span
-                className={`status-strip-val ${
-                  team ? 'status-strip-val--ok' : 'status-strip-val--telemetry'
-                }`}
-              >
-                {team ? `Команда «${team.name}»` : 'Свободный полёт'}
-              </span>
-            </div>
-            <div className="status-strip-cell">
-              <span className="status-strip-key">Лига</span>
-              <span className="status-strip-val">{descriptor.name}</span>
-            </div>
-            {bestResult && (
-              <div className="status-strip-cell">
-                <span className="status-strip-key">Лучший зачёт</span>
-                <span
-                  className={`status-strip-val tabular-nums ${
-                    bestResult.victoryRank === 'return_to_earth'
-                      ? 'status-strip-val--ok'
-                      : 'status-strip-val--amber'
-                  }`}
-                >
-                  {VICTORY_RANK_LABELS[bestResult.victoryRank]} ·{' '}
-                  {bestResult.efficiencyPercent.toFixed(2)}%
-                </span>
-              </div>
-            )}
-          </div>
+          <h1 className="home-title">Moonlander</h1>
+          <p className="home-subtitle">Учебный симулятор посадки на Луну.</p>
         </header>
+
+        <section className="home-route" aria-labelledby="home-route-heading">
+          <h2 id="home-route-heading">Маршрут миссии</h2>
+          <ol className="home-stages-list" role="list">
+            {MISSION_ROUTE.map(({ title, instruction }, index) => (
+              <li key={title}>
+                <span className="home-stage-number" aria-hidden="true">
+                  {String(index + 1).padStart(2, '0')}
+                </span>
+                <div>
+                  <h3>{title}</h3>
+                  <p>{instruction}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
 
         <div className="home-grid">
           <div className="home-col home-col--entry">
@@ -87,7 +84,7 @@ export function HomePage({
               <p className="home-section-hint">
                 {team
                   ? 'Прогресс, конфигурация аппарата и черновики автопилота сохраняются на сервере.'
-                  : 'Введите код от учителя для зачёта класса или сразу запустите свободный полёт справа.'}
+                  : 'Для участия в зачёте введите код от учителя.'}
               </p>
             </div>
 
@@ -114,36 +111,23 @@ export function HomePage({
             ) : (
               <TeamEntryPanel onEntered={onTeamEntered} />
             )}
-
-            <div className="home-stages-brief" aria-label="Этапы миссии">
-              <span className="home-stages-label">Маршрут миссии</span>
-              <ol className="home-stages-list">
-                <li>
-                  <strong>1. Тренажёр</strong> — ручная посадка без задержки
-                </li>
-                <li>
-                  <strong>2. Управление с Земли</strong> — радиозадержка 2,6 с
-                </li>
-                <li>
-                  <strong>3. Автопилот</strong> — бортовая программа и испытательная серия
-                </li>
-              </ol>
-            </div>
           </div>
 
           <div className="home-col home-col--mission">
             <div className="home-section-head">
-              <h2>Соревновательная лига</h2>
+              <h2>Выберите лигу</h2>
               <p className="home-section-hint">
-                Конфигурация посадочного модуля едина во всех трёх лигах — меняется реализм физики и
-                допустимая скорость посадки.
+                Конфигурация аппарата одинакова во всех лигах.
               </p>
             </div>
 
-            <LeagueSelectionCards
-              selectedLeague={selectedLeague}
-              onSelectLeague={onSelectLeague}
-            />
+            <LeagueSelectionList selectedLeague={selectedLeague} onSelectLeague={onSelectLeague} />
+
+            <p className="home-league-note">
+              В лигах «Курсанты» и «Пилоты» масса постоянна, тяга меняется мгновенно. В лиге
+              «Испытатели» масса уменьшается по мере расхода топлива, тяга меняется постепенно, а у
+              включённого двигателя есть минимальная тяга.
+            </p>
 
             <div className="home-launch-bar">
               <button
@@ -156,6 +140,12 @@ export function HomePage({
                   : `Запустить свободный полёт (${descriptor.name})`}
               </button>
             </div>
+            {bestResult && (
+              <p className="home-best-result tabular-nums">
+                Лучший зачёт — {VICTORY_RANK_LABELS[bestResult.victoryRank]} ·{' '}
+                {bestResult.efficiencyPercent.toFixed(2)}%
+              </p>
+            )}
           </div>
         </div>
 

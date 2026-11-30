@@ -9,7 +9,7 @@
 
 ## 1. Visual Philosophy
 
-Moonlander is a **lunar landing telemetry console**. Every screen should feel like a calm, high-contrast flight instrument shared by 2–3 students at one `1280×720` school monitor:
+Moonlander is a **lunar landing telemetry console**. Design for 2–3 students sharing a Full HD (`1920×1080`) school monitor in a regular Chromium window. Use the [classroom browser viewport](docs/agents/manual-testing.md#classroom-browser-viewport) for layout checks.
 
 - **Flat, structural console grid** — separate zones with crisp `1px` hairlines (`--border-hairline`), not floating bubble cards with drop shadows.
 - **Technical geometry** — sharp corners (`2px` for controls/readouts, `4px` max for outer containers). No `12px–16px` SaaS cards, no `999px` pill soup.
@@ -191,7 +191,7 @@ Execute **one phase per commit**. After every phase, run:
 ```bash
 npm run build && npm run typecheck && npm test
 ```
-When visually testing with `npm start`, always restart the server after rebuilding (see [AGENTS.md](AGENTS.md)). Verify every screen in browser DevTools at **`1280×720`**.
+When visually testing with `npm start`, always restart the server after rebuilding (see [AGENTS.md](AGENTS.md)). Verify every screen at the [primary classroom viewport](docs/agents/manual-testing.md#classroom-browser-viewport).
 
 ### Phase 1 — Design Tokens, Fonts & Base Primitives
 - **Files:** `packages/client/index.html`, `packages/client/src/styles.css`
@@ -204,29 +204,29 @@ When visually testing with `npm start`, always restart the server after rebuildi
   6. Migrate `.btn--primary` / `.btn--secondary` / `.btn--danger` to Section 4.2.
 - **Done when:** Zero hardcoded Tailwind hexes remain in `styles.css`, all buttons/panels use `2–4px` radii, and contrast on `.btn--primary` & `.metric-label` passes WCAG AA.
 
-### Phase 2 — De-Clutter `HomePage` (`1280×720` Above the Fold)
+### Phase 2 — De-Clutter `HomePage`
 - **Files:** `packages/client/src/components/HomePage.tsx`, `TeamEntryPanel.tsx`, `styles.css`
 - **Tasks:**
   1. Remove the top `.badge-row` from `HomePage.tsx`.
   2. Replace the single tall `.home-card > .mode-panel` stack with a clean **2-column mission briefing layout** (`max-width: 1120px`, 1px console frame):
      - **Left column**: Brand mark (`MOONLANDER // ЦУП`), concise 1-sentence subtitle, and `TeamEntryPanel` (session code / PIN recovery / active team status).
-     - **Right column**: Compact 3-league selector (using tabular spec rows, no card-in-card nesting) + compact craft summary + primary launch CTA visible **above the fold at `1280×720`**.
+     - **Right column**: Compact 3-league selector (using tabular spec rows, no card-in-card nesting) + compact craft summary + primary launch CTA visible without scrolling at the primary classroom viewport.
   3. Unify `.team-entry-tab` to the Section 4.4 segmented control.
-- **Done when:** At `1280×720`, the entire HomePage (including primary CTA) fits without vertical scrolling and has zero `999px` badges.
+- **Done when:** At the primary classroom viewport, the entire HomePage (including primary CTA) fits without vertical scrolling and has zero `999px` badges.
 
-### Phase 3 — Cockpit & `AutopilotStagePage` (`1280×720` Zero-Clipping)
+### Phase 3 — Cockpit & `AutopilotStagePage`
 - **Files:** `packages/client/src/components/AutopilotStagePage.tsx`, `CraftPassportCard.tsx`, `ProvingGroundPanel.tsx`, `MissionStageBar.tsx`, `TrainerFlightPage.tsx`, `EarthControlFlightPage.tsx`, `styles.css`
 - **Tasks:**
-  1. **Single-row topbar at `1280px`**: Tighten spacing and group controls cleanly so `.topbar` never wraps onto 2–3 rows on `1280×720`. Promote `Сдать в зачёт` to `.btn--primary`.
+  1. **Keep `.topbar` on one row at the primary classroom viewport.** Tighten spacing and group controls. Promote `Сдать в зачёт` to `.btn--primary`.
   2. **Always-visible craft spec strip**: Add a compact 1-line engineering bar above Blockly showing the 5 key constants (`m₀`, `Fₘₐₓ`, `g`, `vₘₐₓ`, `mрез`) so teams don't have to toggle `Паспорт аппарата` constantly.
   3. **Chunk `CraftPassportCard.tsx`**: Group the 11–13 rows into 3 labeled blocks (*Масса и топливо*, *Двигатель*, *Условия посадки*) with proper subscripts (`m₀`, `Fₘₐₓ`, `vₘₐₓ`).
-  4. **Fix `1280×720` clipping & layout jump**:
+  4. **Prevent clipping in shorter windows and layout shifts during editing.**
      - Allow `.autopilot-right-col` and `.center-column` to scroll safely (`overflow-y: auto`) when viewport height `< 760px` instead of clipping behind `.flight-shell { overflow: hidden }`.
      - Remove nested `.panel` inside `.proving-ground-panel` (flatten `TelemetryCharts` container to save horizontal/vertical padding and widen charts beyond 177px).
      - Reserve or overlay `.pg-stale-banner` so editing a block does not vertically jump `LanderCanvas` and charts.
   5. Add keyboard shortcut `Ctrl+Enter` on `AutopilotStagePage` to run/restart Proving Ground.
   6. Show lock reason visibly (or on click) in `MissionStageBar.tsx`, not only in HTML `title`.
-- **Done when:** Opening `Паспорт аппарата` on `1280×720` never clips `ProvingGroundPanel`, `.topbar` stays 1 row, and editing a block does not shift the canvas.
+- **Done when:** At the primary classroom viewport, opening `Паспорт аппарата` keeps `ProvingGroundPanel` visible, `.topbar` stays on one row, and editing a block does not shift the canvas. In shorter windows, the panels remain reachable by scrolling.
 
 ### Phase 4 — Harden: Confirmations, Modal A11y & Bug Fixes
 - **Files:** `packages/client/src/components/AutopilotStagePage.tsx`, `TestSeriesResultModal.tsx`, `TeacherPage.tsx`, `styles.css`
@@ -253,7 +253,7 @@ When visually testing with `npm start`, always restart the server after rebuildi
   1. Add a theme toggle (`Тёмный ЦУП` / `Светлое табло`) on `ProjectorPage.tsx` setting `data-theme="daylight"` on `.projector-shell` (persisted in `localStorage`) for sunlit classrooms.
   2. Elevate the `return_to_earth` outcome in `TestSeriesResultModal.tsx`: larger `ReturnToEarthCanvas` hero header, prominent tabular КПД readout, clean 2-column summary below.
   3. Add subtle loading indicators on `LeaderboardPage.tsx` and `TeacherPage.tsx` initial fetches.
-  4. Final visual pass across `/`, `/teacher`, `/leaderboard`, `/projector/:code` at `1280×720` and `1920×1080`.
+  4. Check `/`, `/teacher`, `/leaderboard`, and `/projector/:code` at the primary classroom viewport. For fullscreen projection, also check `/projector/:code` at `1920×1080`.
 
 ---
 

@@ -5,9 +5,10 @@ interface LeagueSwitcherProps {
   readonly onSelectLeague: (league: League) => void;
 }
 
-export function LeagueSelectionCards({ selectedLeague, onSelectLeague }: LeagueSwitcherProps) {
+export function LeagueSelectionList({ selectedLeague, onSelectLeague }: LeagueSwitcherProps) {
   return (
-    <div className="league-cards-grid" role="group" aria-label="Выбор соревновательной лиги">
+    <div className="league-selection" role="group" aria-label="Выбор соревновательной лиги">
+      <span className="league-selection-limit-heading">Предел скорости касания</span>
       {LEAGUES.map((leagueId) => {
         const descriptor = LEAGUE_DESCRIPTORS[leagueId];
         const active = selectedLeague === leagueId;
@@ -15,18 +16,14 @@ export function LeagueSelectionCards({ selectedLeague, onSelectLeague }: LeagueS
           <button
             key={leagueId}
             type="button"
-            className={`league-card ${active ? 'league-card--active' : ''}`}
+            className="league-option"
             aria-pressed={active}
             onClick={() => onSelectLeague(leagueId)}
           >
-            <div className="league-card-header">
-              <span className="league-card-title">{descriptor.name}</span>
-              <span className="league-card-limit tabular-nums">
-                v<sub>max</sub> ≤ {descriptor.softLandingMaxSpeedMs} м/с
-              </span>
-            </div>
-            <div className="league-card-tagline">{descriptor.physicsTagline}</div>
-            <p className="league-card-desc">{descriptor.description}</p>
+            <span>{descriptor.name}</span>
+            <span className="league-option-limit tabular-nums">
+              ≤ {descriptor.softLandingMaxSpeedMs} м/с
+            </span>
           </button>
         );
       })}

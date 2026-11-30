@@ -24,7 +24,7 @@ Moonlander is a competitive educational game in physics and computer science in 
 
 ## Operating Context
 
-- **Classroom hardware:** Standard school desktop monitors and laptops (e.g., 1280×720–1920×1080) with multiple students collaborating around one screen.
+- Several students share a school computer with a **Full HD (1920×1080) monitor** and use the app in a regular Chromium window. The page has less space than the monitor resolution allows once the browser toolbar and Windows taskbar are visible.
 - **Lesson rhythm:** 40–60 minute school lessons with roughly 25–30 minutes available for autopilot design, debugging in *Полигон*, and submitting the 5-run *испытательная серия*.
 - **Classroom competition surfaces:** Team mission flow (`/`), teacher control panel (`/teacher`), public/session leaderboard (`/leaderboard`), and classroom projector display (`/projector/:code`).
 - **Deployment footprint:** Designed to serve up to ~50 concurrent teams on a compact VPS (1–2 vCPU, 2–4 GB RAM) with client-side interactive simulation and authoritative server-side re-evaluation of official test series.
@@ -56,4 +56,4 @@ Moonlander is a competitive educational game in physics and computer science in 
 2. **Physics first, not guesswork:** Individual craft configs, loop-free logic, and normalized *КПД посадки* reward genuine physical understanding over trial-and-error copying.
 3. **Deterministic parity:** What students see and debug in *Полигон* must match official server evaluation down to the simulation step.
 4. **Terminology precision:** Every label, badge, and message uses the exact Russian domain terms from `GLOSSARY.md` so classroom instruction and UI stay aligned.
-5. **Readable for shared classroom screens:** Interfaces must work cleanly on standard school laptops and desktops (1280×720–1920×1080) where teammates collaborate at one monitor.
+5. **Keep the interface readable for teammates sharing a screen.** Prioritize the [available page area in a regular Chromium window on a Full HD monitor](docs/agents/manual-testing.md#classroom-browser-viewport).

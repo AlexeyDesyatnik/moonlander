@@ -1,5 +1,11 @@
 # Manual Testing Workflow
 
+## Classroom browser viewport
+
+For visual checks, start with a regular Chromium window on a Full HD (`1920×1080`) monitor at 100% browser zoom. Keep the browser toolbar and Windows taskbar visible and use the available page area (`window.innerWidth` × `window.innerHeight`). Use `1800×950` CSS pixels as the primary viewport for reproducible screenshots or emulation. The actual page area depends on window size and Windows display scaling.
+
+Use `1280×720` as an additional compact viewport when checking layout and access to controls. For fullscreen projection, also check the projector view at `1920×1080`.
+
 ## Why a white screen happens after rebuilding `packages/client`
 
 In production/built mode (`npm start`), Fastify registers `@fastify/static` with `wildcard: false` in `packages/server/src/app.ts`. That option scans `packages/client/dist` **once when the server starts** and creates static routes only for the filenames present at startup.

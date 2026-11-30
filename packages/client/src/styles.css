@@ -272,19 +272,10 @@ button {
 
 .home-header {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 20px 24px 16px;
-  border-bottom: 1px solid var(--border-hairline);
-}
-
-.home-header-main {
-  display: flex;
   flex-direction: column;
   gap: 4px;
-  flex: 1 1 360px;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--border-hairline);
 }
 
 .brand-eyebrow {
@@ -312,54 +303,54 @@ button {
   max-width: 64ch;
 }
 
-/* Tabular console status strip */
-.status-strip {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  border: 1px solid var(--border-hairline);
+.home-route {
+  padding: 14px 24px 16px;
   background: var(--bg-surface);
-  border-radius: var(--radius-xs);
+  border-bottom: 1px solid var(--border-hairline);
 }
 
-.status-strip-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 12px;
-  border-right: 1px solid var(--border-hairline);
-}
-
-.status-strip-cell:last-child {
-  border-right: none;
-}
-
-.status-strip-key {
-  font-family: var(--font-mono);
-  font-size: 11px;
+.home-route h2 {
+  margin: 0 0 9px;
+  font-size: 17px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
 }
 
-.status-strip-val {
+.home-stages-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.home-stages-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+}
+
+.home-stages-list li + li {
+  padding-left: 14px;
+  border-left: 1px solid var(--border-strong);
+}
+
+.home-stage-number {
   font-family: var(--font-mono);
-  font-size: 12px;
   font-weight: 600;
-  color: var(--text-primary);
-}
-
-.status-strip-val--ok {
-  color: var(--status-ok);
-}
-
-.status-strip-val--telemetry {
-  color: var(--accent-telemetry);
-}
-
-.status-strip-val--amber {
   color: var(--accent-amber);
+}
+
+.home-route h3 {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.home-route p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
 }
 
 /* 2-column mission briefing grid */
@@ -406,62 +397,60 @@ button {
   color: var(--text-muted);
 }
 
-.home-stages-brief {
-  margin-top: auto;
-  padding-top: 14px;
-  border-top: 1px solid var(--border-hairline);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.league-selection {
+  display: grid;
 }
 
-.home-stages-label {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
-}
-
-.home-stages-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  font-size: 13px;
+.league-selection-limit-heading {
+  justify-self: end;
+  margin-bottom: 6px;
+  padding-inline: 12px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 
-.home-stages-list strong {
-  color: var(--text-primary);
-  font-weight: 600;
-}
-
-.home-col--mission .league-cards-grid {
-  grid-template-columns: 1fr;
+.league-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-top-color: var(--border-hairline);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 700;
+  text-align: left;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
-.home-col--mission .league-card {
-  padding: 11px 14px;
-  gap: 4px;
+.league-option:last-child {
+  border-bottom-color: var(--border-hairline);
+}
+
+.league-option:hover {
   background: var(--bg-surface);
 }
 
-.home-col--mission .league-card--active {
+.league-option[aria-pressed='true'] {
   background: var(--bg-surface-hover);
-  border-color: var(--accent-amber);
+  border-color: var(--accent-amber-border);
 }
 
-.league-card-limit {
+.league-option-limit {
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 600;
-  color: var(--accent-telemetry);
   white-space: nowrap;
+}
+
+.home-league-note,
+.home-best-result {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
 }
 
 .home-launch-bar {
@@ -503,6 +492,18 @@ button {
   }
 }
 
+@media (max-width: 690px) {
+  .home-stages-list {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .home-stages-list li + li {
+    padding-left: 0;
+    border-left: none;
+  }
+}
+
 @media (min-width: 961px) and (max-height: 760px) {
   .home-page:has(> .home-console) {
     padding-block: 10px;
@@ -517,7 +518,6 @@ button {
     gap: 8px;
   }
 
-  .home-col--mission .league-card,
   .home-footer {
     padding-block: 7px;
   }
@@ -1754,66 +1754,11 @@ button {
   }
 }
 
-/* League selection cards & topbar League switcher */
+/* Topbar league switcher */
 .league-section-hint {
   margin-top: 4px !important;
   font-size: 13px !important;
   color: var(--text-muted) !important;
-}
-
-.league-cards-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-
-.league-card {
-  text-align: left;
-  background: var(--bg-console);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  padding: 14px 15px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  color: var(--text-primary);
-  transition: border-color 0.14s ease, background-color 0.14s ease;
-}
-
-.league-card:hover {
-  border-color: var(--border-strong);
-  background: var(--bg-surface-hover);
-}
-
-.league-card--active {
-  background: var(--bg-console);
-  border-color: var(--accent-amber);
-}
-
-.league-card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.league-card-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.league-card-tagline {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--accent-amber);
-}
-
-.league-card-desc {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--text-secondary);
 }
 
 .league-pill-group {
@@ -1896,10 +1841,6 @@ button {
 }
 
 @media (max-width: 820px) {
-  .league-cards-grid {
-    grid-template-columns: 1fr;
-  }
-
   .flight-grid {
     grid-template-columns: 1fr;
   }
