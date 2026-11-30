@@ -110,13 +110,18 @@ export function drawLanderSilhouette(
   ctx.translate(x, y);
   ctx.rotate(angle);
   ctx.scale(scale, scale);
+  if (crashed) {
+    // Let the body sag toward the buckled strut while keeping the pads at ground level.
+    ctx.translate(0, 3.6);
+    ctx.rotate(0.14);
+  }
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
   const nozzleTopY = -14;
   const nozzleExitY = nozzleTopY + 6;
 
-  if (plumeLength > 0) {
+  if (!crashed && plumeLength > 0) {
     const drawPlume = (halfWidth: number, length: number) => {
       ctx.beginPath();
       ctx.moveTo(-halfWidth, nozzleExitY);
@@ -171,11 +176,12 @@ export function drawLanderSilhouette(
     ctx.stroke();
   };
 
-  const leg = (mount: LanderPoint, pad: LanderPoint, brace: LanderPoint, metal: string) => {
+  const leg = (mount: LanderPoint, pad: LanderPoint, brace: LanderPoint, metal: string, bend?: LanderPoint) => {
     const [padX, padY] = pad;
-    const joint: LanderPoint = [0.4 * mount[0] + 0.6 * padX, 0.4 * mount[1] + 0.6 * padY];
+    const joint: LanderPoint = bend ?? [0.4 * mount[0] + 0.6 * padX, 0.4 * mount[1] + 0.6 * padY];
     if (!ghost) line(brace, joint, theme.textMuted, 1.3);
-    line(mount, [padX, padY - 1], metal, 1.8);
+    if (bend) line(mount, bend, metal, 1.8);
+    line(bend ?? mount, [padX, padY - 1], metal, 1.8);
     ellipse(padX, padY, 4.1, 1.4, metal);
   };
 
@@ -216,7 +222,7 @@ export function drawLanderSilhouette(
   polygon(platformColor, [-20, -25], [16, -25], [22, -19], [14, -14], [-13, -14], [-21, -18]);
   polygon(theme.landerEnamel, [-20, -25], [-10, -29], [13, -29], [21, -23], [14, -20], [-15, -20]);
   leg([-15, -20], [-26, -1.8], [-8, -15], theme.textPrimary);
-  leg([15, -20], [26, -1.8], [8, -15], theme.textPrimary);
+  leg([15, -20], crashed ? [25, -9.2] : [26, -1.8], [8, -15], theme.textPrimary, crashed ? [29, -12] : undefined);
   tank(-13, -24.5, 8.1);
   tank(14, -24, 8.5);
 

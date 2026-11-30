@@ -42,16 +42,6 @@ const STARS: ReadonlyArray<readonly [number, number, number]> = [
 const LANDER_CALLOUT_Y_OFFSET = 27;
 const LANDER_CALLOUT_X_OFFSET = 22;
 
-function drawCrashBurst(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-  ctx.lineWidth = 2;
-  for (const angle of [-2.6, -2.0, -1.5, -1.1, -0.5]) {
-    ctx.beginPath();
-    ctx.moveTo(x, y - 4);
-    ctx.lineTo(x + Math.cos(angle) * 34, y - 4 + Math.sin(angle) * 34);
-    ctx.stroke();
-  }
-}
-
 function drawGhostLander(
   ctx: CanvasRenderingContext2D,
   theme: CanvasTheme,
@@ -62,21 +52,18 @@ function drawGhostLander(
   tag: string,
 ) {
   const thrustRatio = craft.maxThrustN > 0 ? ghostState.actualThrustN / craft.maxThrustN : 0;
+  const crashed = ghostState.outcome.kind === 'hard_crash';
 
   drawLanderSilhouette(ctx, theme, {
     x: centerX,
     y: feetY,
     ghost: true,
+    crashed,
     plumeLength: thrustRatio > 0.001 ? thrustRatio * 74 : 0,
   });
 
   ctx.save();
   ctx.strokeStyle = theme.accentTelemetry;
-  if (ghostState.outcome.kind === 'hard_crash') {
-    ctx.setLineDash([4, 3]);
-    drawCrashBurst(ctx, centerX, feetY);
-    ctx.setLineDash([]);
-  }
 
   const tagX = centerX + 36;
   const tagY = feetY - LANDER_CALLOUT_Y_OFFSET;
@@ -89,9 +76,7 @@ function drawGhostLander(
   ctx.fillStyle = theme.accentTelemetry;
   ctx.font = `700 11px ${theme.fontMono}`;
   ctx.textAlign = 'left';
-  const ghostHeader =
-    ghostState.outcome.kind === 'hard_crash' ? `${tag} (удар)` : tag;
-  ctx.fillText(ghostHeader, tagX, tagY - 2);
+  ctx.fillText(crashed ? `${tag} (удар)` : tag, tagX, tagY - 2);
   ctx.font = `10px ${theme.fontMono}`;
   ctx.fillStyle = theme.textPrimary;
   ctx.fillText(
@@ -230,11 +215,6 @@ export function LanderCanvas({
         tagX,
         tagY + 11,
       );
-    }
-
-    if (crashed) {
-      ctx.strokeStyle = theme.statusDanger;
-      drawCrashBurst(ctx, centerX, feetY);
     }
 
     // Ground label
