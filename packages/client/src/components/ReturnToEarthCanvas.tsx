@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { EARTH_MOON_DISTANCE_KM } from '@moonlander/shared';
 import { drawLanderSilhouette, prepareHiDpiCanvas, readCanvasTheme, useCanvasLayout } from '../utils/canvas.js';
+import { drawPlanetDisc } from '../utils/earthMoonIllustrations.js';
 
 const ANIMATION_DURATION_S = 6.0;
 const IGNITION_START_S = 0.85;
@@ -14,17 +15,17 @@ interface AscentSample {
 
 function sampleAscentCurve(
   s: number,
-  padX: number,
+  launchX: number,
   groundY: number,
   endX: number,
   endY: number,
 ): AscentSample {
-  const dxTotal = endX - padX;
+  const dxTotal = endX - launchX;
   const dyTotal = groundY - endY;
   const arcLift = 26;
   const oneMinusS = 1 - s;
 
-  const x = padX + dxTotal * (s * s * s * (1.4 - 0.4 * s));
+  const x = launchX + dxTotal * (s * s * s * (1.4 - 0.4 * s));
   const dxDs = dxTotal * (4.2 * s * s - 1.6 * s * s * s);
   const y =
     groundY -
@@ -93,30 +94,22 @@ export function ReturnToEarthCanvas() {
       const earthX = width * 0.82;
       const earthY = height * 0.25;
       const earthR = Math.min(34, Math.max(22, height * 0.13));
-
-      ctx.fillStyle = theme.accentTelemetry;
-      ctx.beginPath();
-      ctx.arc(earthX, earthY, earthR, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Continents
-      ctx.fillStyle = theme.bgConsole;
-      ctx.beginPath();
-      ctx.ellipse(earthX - earthR * 0.25, earthY - earthR * 0.1, earthR * 0.32, earthR * 0.2, -0.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(earthX + earthR * 0.24, earthY + earthR * 0.18, earthR * 0.24, earthR * 0.16, 0.5, 0, Math.PI * 2);
-      ctx.fill();
+      const maxArrivalRingRadius = earthR * 1.65;
+      drawPlanetDisc(ctx, theme, 'earth', earthX, earthY, earthR * 2);
 
       ctx.fillStyle = theme.accentTelemetry;
       ctx.font = `600 11px ${theme.fontMono}`;
       ctx.textAlign = 'center';
-      ctx.fillText(`Земля · ${EARTH_MOON_DISTANCE_KM.toLocaleString('ru-RU')} км`, earthX, earthY + earthR + 15);
+      ctx.fillText(
+        `Земля · ${EARTH_MOON_DISTANCE_KM.toLocaleString('ru-RU')} км`,
+        earthX,
+        earthY + maxArrivalRingRadius + 14,
+      );
 
-      // Lunar surface & launch pad at lower left
+      // Lunar surface
       const groundY = height - 40;
-      const padX = width * 0.2;
-      ctx.fillStyle = theme.bgConsole;
+      const launchX = width * 0.2;
+      ctx.fillStyle = theme.lunarSurface;
       ctx.fillRect(0, groundY, width, height - groundY);
       ctx.strokeStyle = theme.borderStrong;
       ctx.lineWidth = 2;
@@ -125,13 +118,7 @@ export function ReturnToEarthCanvas() {
       ctx.lineTo(width, groundY);
       ctx.stroke();
 
-      ctx.fillStyle = theme.textMuted;
-      ctx.fillRect(padX - 46, groundY - 4, 92, 6);
-      ctx.fillStyle = theme.statusOk;
-      ctx.fillRect(padX - 42, groundY - 6, 8, 4);
-      ctx.fillRect(padX + 34, groundY - 6, 8, 4);
-
-      // Story animation of liftoff from the pad and the turn toward Earth.
+      // Lift off from the surface and turn toward Earth.
       const endX = earthX - earthR * 0.35;
       const endY = earthY + earthR * 0.08;
       const tau =
@@ -148,7 +135,7 @@ export function ReturnToEarthCanvas() {
       ctx.beginPath();
       const guideSteps = 48;
       for (let k = 0; k <= guideSteps; k += 1) {
-        const pt = sampleAscentCurve(k / guideSteps, padX, groundY, endX, endY);
+        const pt = sampleAscentCurve(k / guideSteps, launchX, groundY, endX, endY);
         if (k === 0) {
           ctx.moveTo(pt.x, pt.y);
         } else {
@@ -175,7 +162,7 @@ export function ReturnToEarthCanvas() {
         const wakeSteps = 20;
         for (let k = 0; k <= wakeSteps; k += 1) {
           const sk = sTail + ((s - sTail) * k) / wakeSteps;
-          const pt = sampleAscentCurve(sk, padX, groundY, endX, endY);
+          const pt = sampleAscentCurve(sk, launchX, groundY, endX, endY);
           if (k === 0) {
             ctx.moveTo(pt.x, pt.y);
           } else {
@@ -186,24 +173,19 @@ export function ReturnToEarthCanvas() {
         ctx.restore();
       }
 
-      // Pad ignition and lunar dust during spool-up and early climb
+      // Lunar dust during ignition and early climb
       if (elapsedS >= SPOOL_START_S && s < 0.28) {
         const spoolProgress = Math.min(1, (elapsedS - SPOOL_START_S) / (IGNITION_START_S - SPOOL_START_S));
-        const blastAlpha =
-          s === 0 ? 0.65 * spoolProgress : Math.max(0, 0.65 * (1 - s / 0.28));
+        const dustAlpha = 0.17 * (s === 0 ? spoolProgress : 1 - s / 0.28);
         ctx.save();
-        ctx.globalAlpha = blastAlpha;
-        ctx.fillStyle = theme.accentAmber;
-        ctx.fillRect(padX - 18, groundY - 5, 36, 4);
         const dustSpan = 18 + 54 * Math.min(1, (elapsedS - SPOOL_START_S) / 1.4);
-        const dustAlpha = 0.26 * blastAlpha;
         ctx.globalAlpha = dustAlpha;
         ctx.fillStyle = theme.textSecondary;
         ctx.beginPath();
-        ctx.ellipse(padX - dustSpan, groundY - 3, 20 + dustSpan * 0.25, 5, 0, 0, Math.PI * 2);
+        ctx.ellipse(launchX - dustSpan, groundY - 3, 20 + dustSpan * 0.25, 5, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.beginPath();
-        ctx.ellipse(padX + dustSpan, groundY - 3, 20 + dustSpan * 0.25, 5, 0, 0, Math.PI * 2);
+        ctx.ellipse(launchX + dustSpan, groundY - 3, 20 + dustSpan * 0.25, 5, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -212,7 +194,8 @@ export function ReturnToEarthCanvas() {
       if (s > 0.82) {
         const pulseT = Math.min(1, (s - 0.82) / 0.18);
         const ringAlpha = 0.55 * Math.sin(pulseT * Math.PI * 0.85);
-        const ringRadius = earthR * (1.1 + 0.55 * pulseT);
+        const ringStartRadius = earthR * 1.1;
+        const ringRadius = ringStartRadius + (maxArrivalRingRadius - ringStartRadius) * pulseT;
         ctx.save();
         ctx.strokeStyle = theme.statusOk;
         ctx.globalAlpha = Math.max(0.12, ringAlpha);
@@ -223,13 +206,17 @@ export function ReturnToEarthCanvas() {
         ctx.restore();
       }
 
-      const craftPose = sampleAscentCurve(s, padX, groundY, endX, endY);
+      const craftPose = sampleAscentCurve(s, launchX, groundY, endX, endY);
       const thrustFactor =
         elapsedS < IGNITION_START_S
           ? Math.max(0, (elapsedS - SPOOL_START_S) / (IGNITION_START_S - SPOOL_START_S)) * 0.5
           : Math.max(0.3, 1 - s * 0.55);
 
       const flicker = 0.9 + 0.2 * Math.abs(Math.sin(elapsedS * 44));
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, width, groundY);
+      ctx.clip();
       drawLanderSilhouette(ctx, theme, {
         x: craftPose.x,
         y: craftPose.y,
@@ -238,13 +225,14 @@ export function ReturnToEarthCanvas() {
         alpha: craftAlpha,
         plumeLength: thrustFactor > 0.02 ? thrustFactor * 72 * flicker : 0,
       });
+      ctx.restore();
 
       // Status caption
       const statusText =
         elapsedS < IGNITION_START_S
           ? 'Резерв возврата сохранён · Запуск двигателя…'
           : s < 0.18
-            ? 'Вертикальный подъём со стартовой площадки…'
+            ? 'Взлёт с поверхности Луны…'
             : s < 0.94
               ? 'Посадочный модуль взял курс на Землю'
               : 'Финал миссии · Возвращение к Земле';

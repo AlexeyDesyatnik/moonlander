@@ -197,17 +197,10 @@ export function LanderCanvas({
       ctx.fill();
     }
 
-    // Landing pad
     const centerX = width / 2;
-    ctx.fillStyle = theme.textMuted;
-    ctx.fillRect(centerX - 54, groundY - 4, 108, 6);
-    const padOutcome = ghostState ? ghostState.outcome : state.outcome;
-    ctx.fillStyle = padOutcome.kind === 'soft_landing' ? theme.statusOk : theme.accentAmber;
-    ctx.fillRect(centerX - 50, groundY - 6, 8, 4);
-    ctx.fillRect(centerX + 42, groundY - 6, 8, 4);
+    const feetY = altitudeToY(state.altitudeM);
 
     // Optional ghost lander (true lunar position) rendered behind/alongside Earth's delayed view
-    const feetY = altitudeToY(state.altitudeM);
     if (ghostState) {
       const ghostFeetY = altitudeToY(ghostState.altitudeM);
       drawGhostLander(ctx, theme, centerX, ghostFeetY, ghostState, craft, ghostTag);
