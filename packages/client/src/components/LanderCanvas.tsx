@@ -12,6 +12,7 @@ import {
   useCanvasLayout,
   type CanvasTheme,
 } from '../utils/canvas.js';
+import { drawLunarTerrain } from '../utils/lunarTerrain.js';
 
 interface LanderCanvasProps {
   readonly state: FlightState;
@@ -136,6 +137,9 @@ export function LanderCanvas({
     }
 
     const groundY = height - 64;
+    const centerX = width / 2;
+    drawLunarTerrain(ctx, theme, width, height, groundY, centerX, 12);
+
     const topMargin = LANDER_HEIGHT_PX + 4;
     const usableHeight = groundY - topMargin;
     const ceilingM = state.initialAltitudeM * ALTITUDE_CEILING_MULTIPLIER;
@@ -166,38 +170,6 @@ export function LanderCanvas({
       ctx.fillText(`${Math.round(alt)} м`, 8, y + 4);
     }
 
-    // Lunar surface
-    ctx.fillStyle = theme.lunarSurface;
-    ctx.beginPath();
-    ctx.moveTo(0, groundY);
-    ctx.lineTo(width, groundY);
-    ctx.lineTo(width, height);
-    ctx.lineTo(0, height);
-    ctx.closePath();
-    ctx.fill();
-
-    // Surface top highlight
-    ctx.strokeStyle = theme.borderStrong;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, groundY);
-    ctx.lineTo(width, groundY);
-    ctx.stroke();
-
-    // Subtle craters
-    ctx.fillStyle = theme.bgSurfaceHover;
-    for (const [cx, cy, rx, ry] of [
-      [width * 0.18, groundY + 26, 28, 8],
-      [width * 0.78, groundY + 34, 34, 10],
-      [width * 0.34, groundY + 46, 18, 6],
-      [width * 0.65, groundY + 18, 16, 5],
-    ] as const) {
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    const centerX = width / 2;
     const feetY = altitudeToY(state.altitudeM);
 
     // Optional ghost lander (true lunar position) rendered behind/alongside Earth's delayed view

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { EARTH_MOON_DISTANCE_KM } from '@moonlander/shared';
 import { drawLanderSilhouette, prepareHiDpiCanvas, readCanvasTheme, useCanvasLayout } from '../utils/canvas.js';
 import { drawPlanetDisc } from '../utils/earthMoonIllustrations.js';
+import { drawLunarTerrain } from '../utils/lunarTerrain.js';
 
 const ANIMATION_DURATION_S = 6.0;
 const IGNITION_START_S = 0.85;
@@ -90,6 +91,10 @@ export function ReturnToEarthCanvas() {
         ctx.fill();
       }
 
+      const groundY = height - 40;
+      const launchX = width * 0.2;
+      drawLunarTerrain(ctx, theme, width, height, groundY, launchX, 16);
+
       // Earth in upper-right sky
       const earthX = width * 0.82;
       const earthY = height * 0.25;
@@ -105,18 +110,6 @@ export function ReturnToEarthCanvas() {
         earthX,
         earthY + maxArrivalRingRadius + 14,
       );
-
-      // Lunar surface
-      const groundY = height - 40;
-      const launchX = width * 0.2;
-      ctx.fillStyle = theme.lunarSurface;
-      ctx.fillRect(0, groundY, width, height - groundY);
-      ctx.strokeStyle = theme.borderStrong;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, groundY);
-      ctx.lineTo(width, groundY);
-      ctx.stroke();
 
       // Lift off from the surface and turn toward Earth.
       const endX = earthX - earthR * 0.35;

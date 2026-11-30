@@ -62,6 +62,12 @@
   --bg-surface: #161b22;
   --bg-surface-hover: #1d242e;
   --lunar-surface: #3d4249;
+  --lunar-ridge: #292b30;
+  --lunar-ridge-facet: #36373a;
+  --lunar-regolith-top: #48474a;
+  --lunar-regolith-base: #414041;
+  --lunar-regolith-light: #aaa49a;
+  --lunar-regolith-shadow: #1b1b1e;
 
   /* Warm enamel on the lander */
   --lander-enamel-light: #eeead4;
