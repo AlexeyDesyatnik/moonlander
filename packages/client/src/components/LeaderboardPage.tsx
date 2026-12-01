@@ -209,10 +209,9 @@ export function LeaderboardPage() {
 
   return (
     <main className="home-page">
-      <section className="home-card home-card--wide leaderboard-page">
-        <div className="lb-header-row">
+      <section className="home-console home-console--wide">
+        <header className="console-page-header lb-header-row">
           <div>
-            <div className="brand-eyebrow">Соревновательный рейтинг · Moonlander</div>
             <h1 className="home-title">
               {mode === 'week'
                 ? 'Лидерборд предметной недели'
@@ -220,11 +219,12 @@ export function LeaderboardPage() {
                   ? `Лидерборд урока: ${currentSession.session.title}`
                   : 'Лидерборд сессии урока'}
             </h1>
+            <p className="home-subtitle">Соревновательный рейтинг · Moonlander</p>
           </div>
           <div className="lb-header-actions">
             {mode === 'session' && activeSessionCode && (
               <a
-                className="btn btn--cyan btn--small"
+                className="btn btn--secondary btn--small"
                 href={`/projector/${encodeURIComponent(activeSessionCode)}`}
               >
                 Экран проектора
@@ -240,7 +240,9 @@ export function LeaderboardPage() {
               Обновить
             </button>
           </div>
-        </div>
+        </header>
+
+        <div className="console-page-body leaderboard-page">
 
         <div className="team-entry-tabs" role="tablist" aria-label="Область лидерборда">
           <button
@@ -362,11 +364,13 @@ export function LeaderboardPage() {
           />
         )}
 
-        <p className="home-footer-link lb-footer-links">
+        </div>
+
+        <footer className="home-footer lb-footer-links">
           <a href="/">← На главную</a>
           <span>·</span>
           <a href="/teacher">Панель учителя</a>
-        </p>
+        </footer>
       </section>
     </main>
   );

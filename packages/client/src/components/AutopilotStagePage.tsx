@@ -1,10 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import {
   AUTOPILOT_PROGRAM_VERSION,
   LEAGUE_DESCRIPTORS,
   VICTORY_RANK_LABELS,
   type AutopilotProgram,
   type CraftConfig,
+  type InitialConditions,
   type League,
   type MissionProgression,
   type MissionStage,
@@ -15,7 +16,7 @@ import { formatDraftSaveWarning } from '../autopilot/draftSaveStatus.js';
 import {
   createStarterScaffoldProgram,
   FREE_FLIGHT_DRAFT_SCOPE,
-  loadAutopilotDraft,
+  loadAutopilotDraftWithFallback,
   saveAutopilotDraft,
   type DraftScope,
 } from '../autopilot/draftStorage.js';
@@ -38,8 +39,10 @@ interface AutopilotStagePageProps {
   readonly onSelectStage: (stage: MissionStage) => void;
   readonly onExitToHome: () => void;
   readonly modeLabel?: string;
+  readonly syncStatusNode?: ReactNode;
   readonly isFreeFlight?: boolean;
   readonly draftScope?: DraftScope;
+  readonly fallbackDraftLeague?: League;
   readonly syncWarning?: string | null;
   readonly sessionCode?: string;
   readonly bestResult?: TeamLeagueBestResult | null;
@@ -68,15 +71,19 @@ export function AutopilotStagePage({
   onSelectStage,
   onExitToHome,
   modeLabel = 'Свободный полёт',
+  syncStatusNode = null,
   isFreeFlight = true,
   draftScope = FREE_FLIGHT_DRAFT_SCOPE,
+  fallbackDraftLeague,
   syncWarning = null,
   sessionCode,
   bestResult = null,
   onSubmitTestSeries,
   onDraftSaved,
 }: AutopilotStagePageProps) {
-  const [initialDraft] = useState(() => loadAutopilotDraft(craft.league, draftScope));
+  const [initialDraft] = useState(() =>
+    loadAutopilotDraftWithFallback(craft.league, draftScope, fallbackDraftLeague),
+  );
   const [editorState, setEditorState] = useState<BlocklyWorkspaceState>(
     () => initialDraft.blocklyState,
   );
@@ -90,6 +97,10 @@ export function AutopilotStagePage({
   const [programRevision, setProgramRevision] = useState<number>(0);
   const [draftSaveWarning, setDraftSaveWarning] = useState<string | null>(null);
   const [showPassport, setShowPassport] = useState<boolean>(false);
+  const [showFormulaHelp, setShowFormulaHelp] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerHeight > 760 : true,
+  );
+  const [customScenario, setCustomScenario] = useState<InitialConditions | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<'clear' | 'starter' | null>(null);
   const [activeInputHint, setActiveInputHint] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -169,6 +180,7 @@ export function AutopilotStagePage({
         <div className="topbar-left">
           <span className="topbar-title">Moonlander</span>
           <span className="topbar-mode-tag">{modeLabel}</span>
+          {syncStatusNode}
           <LeagueTopbarSwitch selectedLeague={craft.league} onSelectLeague={onSelectLeague} />
         </div>
         <MissionStageBar progression={progression} onSelectStage={onSelectStage} />
@@ -185,7 +197,7 @@ export function AutopilotStagePage({
           )}
           <button
             type="button"
-            className="btn btn--primary btn--small submit-series-btn"
+            className="btn btn--primary btn--small"
             onClick={() => void handleSubmitSeries()}
             disabled={!extraction.valid || isSubmitting}
             title="Проверить автопилот на 5 скрытых сценариях испытательной серии"
@@ -222,7 +234,12 @@ export function AutopilotStagePage({
           aria-label="Конструктор автопилота"
         >
           <div className="constructor-header">
-            <h1 className="panel-title">Конструктор автопилота</h1>
+            <div className="constructor-title-group">
+              <h1 className="panel-title">Конструктор автопилота</h1>
+              <span className="constructor-step-hint">
+                Выполняется сверху вниз каждые 0,1 с без циклов
+              </span>
+            </div>
             <div className="constructor-actions">
               {pendingConfirm ? (
                 <div className="inline-confirm" role="group" aria-label="Подтверждение действия">
@@ -284,18 +301,28 @@ export function AutopilotStagePage({
             <span>
               m<sub>рез</sub> = <strong>{craft.returnReserveFuelKg.toFixed(0)}</strong> кг
             </span>
+            <button
+              type="button"
+              className="btn btn--ghost btn--small formula-help-toggle"
+              aria-expanded={showFormulaHelp}
+              onClick={() => setShowFormulaHelp((prev) => !prev)}
+            >
+              {showFormulaHelp ? 'Скрыть ƒ' : 'ƒ Справка'}
+            </button>
           </div>
 
-          <div className="formula-cheatsheet" aria-label="Справка по блоку формулы">
-            <span className="formula-cheatsheet-tag">ƒ Формулы:</span>
-            <span>
-              <code>+ − * / ^</code>, <code>sqrt</code>, <code>ln</code>, <code>exp</code>,{' '}
-              <code>abs</code>, <code>min</code>, <code>max</code> · Датчики:{' '}
-              <code>h, v, m, m_fuel, F, u, t</code> · Паспорт:{' '}
-              <code>F_max, m_0, m_dry, m_fuel_0, g, v_max, m_res, k, u_min, dF_dt</code> ·
-              Память: <code>mem1–mem4</code>
-            </span>
-          </div>
+          {showFormulaHelp && (
+            <div className="formula-cheatsheet" aria-label="Справка по блоку формулы">
+              <span className="formula-cheatsheet-tag">ƒ Формулы:</span>
+              <span>
+                <code>+ − * / ^</code>, <code>sqrt</code>, <code>ln</code>, <code>exp</code>,{' '}
+                <code>abs</code>, <code>min</code>, <code>max</code> · Датчики:{' '}
+                <code>h, v, m, m_fuel, F, u, t</code> · Паспорт:{' '}
+                <code>F_max, m_0, m_dry, m_fuel_0, g, v_max, m_res, k, u_min, dF_dt</code> ·
+                Память: <code>mem1–mem4</code>
+              </span>
+            </div>
+          )}
 
           {(syncWarning || draftSaveWarning || activeInputHint || extraction.errors.length > 0) && (
             <div className="constructor-errors" role="alert">
@@ -330,6 +357,8 @@ export function AutopilotStagePage({
             program={extraction.program}
             programValid={extraction.valid}
             programRevision={programRevision}
+            customConditions={customScenario}
+            onClearCustomConditions={() => setCustomScenario(null)}
           />
         </div>
       </main>
@@ -340,6 +369,10 @@ export function AutopilotStagePage({
           submission={submissionModal}
           isFreeFlight={isFreeFlight}
           sessionCode={sessionCode}
+          onOpenInProvingGround={(conditions) => {
+            setCustomScenario(conditions);
+            setSubmissionModal(null);
+          }}
           onClose={() => setSubmissionModal(null)}
         />
       )}

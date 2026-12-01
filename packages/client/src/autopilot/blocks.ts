@@ -176,13 +176,13 @@ export function createMoonlanderBlocklyTheme(theme: CanvasTheme): Blockly.Theme 
     name: 'moonlander',
     base: Blockly.Themes.Classic,
     blockStyles: {
-      logic_blocks: blockStyle(theme.bgSurfaceHover, theme.textMuted),
-      control_blocks: blockStyle(theme.bgSurfaceHover, theme.accentAmber),
-      sensor_blocks: blockStyle(theme.bgSurface, theme.accentTelemetry),
+      logic_blocks: blockStyle(theme.blocklyLogicFill || theme.bgSurfaceHover, theme.textMuted),
+      control_blocks: blockStyle(theme.blocklyControlFill || theme.bgSurfaceHover, theme.accentAmber),
+      sensor_blocks: blockStyle(theme.blocklyTelemetryFill || theme.bgSurface, theme.accentTelemetry),
       constant_blocks: blockStyle(theme.bgConsole, theme.textMuted),
       math_blocks: blockStyle(theme.bgSurface, theme.textMuted),
-      formula_blocks: blockStyle(theme.bgSurfaceHover, theme.accentTelemetry),
-      variable_blocks: blockStyle(theme.bgSurfaceHover, theme.textSecondary),
+      formula_blocks: blockStyle(theme.blocklyTelemetryFill || theme.bgSurfaceHover, theme.accentTelemetry),
+      variable_blocks: blockStyle(theme.blocklyLogicFill || theme.bgSurfaceHover, theme.textSecondary),
       memory_blocks: blockStyle(theme.bgConsole, theme.textSecondary),
     },
     categoryStyles: {

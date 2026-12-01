@@ -58,6 +58,36 @@ function formatCreatedAt(iso: string): string {
     : date.toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
 }
 
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fallback below for HTTP LAN or restricted clipboard permissions.
+    }
+  }
+  if (typeof document === 'undefined') {
+    return false;
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  let copied = false;
+  try {
+    copied = document.execCommand('copy');
+  } catch {
+    copied = false;
+  } finally {
+    document.body.removeChild(textarea);
+  }
+  return copied;
+}
+
 export function TeacherPage() {
   const [token, setToken] = useState<string | null>(() => readStoredToken());
   const [password, setPassword] = useState('');
@@ -336,17 +366,17 @@ export function TeacherPage() {
 
   return (
     <main className="home-page">
-      <section className="home-card home-card--wide">
-        <div className="lb-header-row">
+      <section className="home-console home-console--wide">
+        <header className="console-page-header lb-header-row">
           <div>
-            <div className="brand-eyebrow">Панель учителя</div>
             <h1 className="home-title">Сессии уроков и мониторинг</h1>
+            <p className="home-subtitle">Панель учителя · Moonlander</p>
           </div>
           {token && (
             <div className="lb-header-actions">
               <button
                 type="button"
-                className="btn btn--cyan btn--small"
+                className="btn btn--secondary btn--small"
                 onClick={() => void handleDownloadWeekCsv()}
               >
                 Скачать CSV предметной недели
@@ -362,397 +392,393 @@ export function TeacherPage() {
               <button type="button" className="btn btn--secondary btn--small" onClick={() => void refresh()}>
                 Обновить
               </button>
-              <button type="button" className="btn btn--secondary btn--small" onClick={logout}>
+              <button type="button" className="btn btn--ghost btn--small" onClick={logout}>
                 Выйти
               </button>
             </div>
           )}
-        </div>
+        </header>
 
-        {!token ? (
-          <form className="team-entry-form" onSubmit={handleLogin}>
-            <label className="field field--grow">
-              <span className="field-label">Пароль организатора</span>
-              <input
-                className="text-input"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-                required
-              />
-            </label>
-            <button type="submit" className="btn btn--primary" disabled={busy}>
-              Войти
-            </button>
-          </form>
-        ) : (
-          <div className="mode-panel">
-            <form className="team-entry-form" onSubmit={handleCreate}>
+        <div className="console-page-body">
+          {error && (
+            <div className="team-entry-error" role="alert">
+              ⚠ {error}
+            </div>
+          )}
+
+          {!token ? (
+            <form className="team-entry-form" onSubmit={handleLogin}>
               <label className="field field--grow">
-                <span className="field-label">Название новой сессии урока</span>
+                <span className="field-label">Пароль организатора</span>
                 <input
                   className="text-input"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  maxLength={LESSON_SESSION_TITLE_MAX_LENGTH}
-                  placeholder="Например, «8Б · физика · 2-й урок»"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
                   required
                 />
               </label>
               <button type="submit" className="btn btn--primary" disabled={busy}>
-                Создать сессию
+                Войти
               </button>
             </form>
+          ) : (
+            <div className="teacher-stack">
+              <form className="team-entry-form" onSubmit={handleCreate}>
+                <label className="field field--grow">
+                  <span className="field-label">Название новой сессии урока</span>
+                  <input
+                    className="text-input"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    maxLength={LESSON_SESSION_TITLE_MAX_LENGTH}
+                    placeholder="Например, «8Б · физика · 2-й урок»"
+                    required
+                  />
+                </label>
+                <button type="submit" className="btn btn--primary" disabled={busy}>
+                  Создать сессию
+                </button>
+              </form>
 
-            {sessions === null ? (
-              !error && (
-                <div className="fetch-status" role="status">Загружаются сессии уроков…</div>
-              )
-            ) : sessions.length === 0 ? (
-              <p>Сессий пока нет. Создайте первую — код для входа команд появится в списке.</p>
-            ) : (
-              <div className="ts-table-wrap">
-                <table className="session-table">
-                  <thead>
-                    <tr>
-                      <th>Код</th>
-                      <th>Название</th>
-                      <th>Команд</th>
-                      <th>Создана</th>
-                      <th>Статус</th>
-                      <th>Действия</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sessions.map((session) => {
-                      const selected = session.id === selectedSessionId;
-                      return (
-                        <tr
-                          key={session.id}
-                          className={selected ? 'teacher-session-row--selected' : undefined}
-                        >
-                          <td>
-                            <div className="session-code-cell">
-                              <code className="session-code">{session.code}</code>
-                              <button
-                                type="button"
-                                className="btn btn--ghost btn--small"
-                                onClick={() => {
-                                  void navigator.clipboard?.writeText(session.code);
-                                  setCopiedCode(session.code);
-                                  window.setTimeout(() => {
-                                    setCopiedCode((curr) => (curr === session.code ? null : curr));
-                                  }, 1800);
-                                }}
-                                title="Скопировать код сессии урока"
-                              >
-                                {copiedCode === session.code ? 'Скопировано' : 'Копировать'}
-                              </button>
-                            </div>
-                          </td>
-                          <td>{session.title}</td>
-                          <td>{session.teamCount}</td>
-                          <td>{formatCreatedAt(session.createdAtIso)}</td>
-                          <td>
-                            <span
-                              className={`badge ${session.active ? 'badge--green' : 'badge--amber'}`}
-                            >
-                              {session.active ? 'Активна' : 'Закрыта'}
-                            </span>
-                          </td>
-                          <td>
-                            <div className="teacher-actions-row">
-                              <button
-                                type="button"
-                                className={`btn btn--small ${selected ? 'btn--primary' : 'btn--secondary'}`}
-                                onClick={() => void handleSelectSession(session)}
-                              >
-                                Мониторинг
-                              </button>
-                              <a
-                                className="btn btn--cyan btn--small"
-                                href={`/projector/${encodeURIComponent(session.code)}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              >
-                                Экран проектора
-                              </a>
-                              <button
-                                type="button"
-                                className="btn btn--secondary btn--small"
-                                onClick={() => void handleDownloadSessionCsv(session)}
-                              >
-                                CSV урока
-                              </button>
-                              {session.active && confirmCloseSessionId === session.id ? (
-                                <div className="inline-confirm" role="group" aria-label="Подтвердить завершение урока">
-                                  <span className="inline-confirm-text">Завершить?</span>
-                                  <button
-                                    type="button"
-                                    className="btn btn--danger btn--small"
-                                    onClick={() => {
-                                      setConfirmCloseSessionId(null);
-                                      void handleToggleSession(session);
-                                    }}
-                                  >
-                                    Да
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="btn btn--secondary btn--small"
-                                    onClick={() => setConfirmCloseSessionId(null)}
-                                  >
-                                    Отмена
-                                  </button>
-                                </div>
-                              ) : (
+              {sessions === null ? (
+                !error && (
+                  <div className="fetch-status" role="status">Загружаются сессии уроков…</div>
+                )
+              ) : sessions.length === 0 ? (
+                <p>Сессий пока нет. Создайте первую — код для входа команд появится в списке.</p>
+              ) : (
+                <div className="ts-table-wrap">
+                  <table className="session-table tabular-nums">
+                    <thead>
+                      <tr>
+                        <th>Код</th>
+                        <th>Название</th>
+                        <th>Команд</th>
+                        <th>Создана</th>
+                        <th>Статус</th>
+                        <th>Действия</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sessions.map((session) => {
+                        const selected = session.id === selectedSessionId;
+                        return (
+                          <tr
+                            key={session.id}
+                            className={selected ? 'teacher-session-row--selected' : undefined}
+                          >
+                            <td>
+                              <div className="session-code-cell">
+                                <code className="session-code">{session.code}</code>
                                 <button
                                   type="button"
-                                  className={`btn btn--small ${session.active ? 'btn--amber' : 'btn--secondary'}`}
+                                  className="btn btn--ghost btn--small"
                                   onClick={() => {
-                                    if (session.active) {
-                                      setConfirmCloseSessionId(session.id);
-                                    } else {
-                                      void handleToggleSession(session);
-                                    }
+                                    void copyTextToClipboard(session.code).then((ok) => {
+                                      if (ok) {
+                                        setCopiedCode(session.code);
+                                        window.setTimeout(() => {
+                                          setCopiedCode((curr) =>
+                                            curr === session.code ? null : curr,
+                                          );
+                                        }, 1800);
+                                      } else {
+                                        setError(
+                                          `Не удалось скопировать код автоматически — перепишите код ${session.code} вручную.`,
+                                        );
+                                      }
+                                    });
                                   }}
-                                  title={
-                                    session.active
-                                      ? 'Закрыть вход и приём зачётных попыток'
-                                      : 'Открыть сессию урока заново'
-                                  }
+                                  title="Скопировать код сессии урока"
                                 >
-                                  {session.active ? 'Завершить урок' : 'Открыть урок'}
+                                  {copiedCode === session.code ? 'Скопировано' : 'Копировать'}
                                 </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {selectedSessionId !== null && sessionDetail?.session.id !== selectedSessionId && !error && (
-              <div className="fetch-status" role="status">Загружается мониторинг команд…</div>
-            )}
-
-            {sessionDetail && sessionDetail.session.id === selectedSessionId && (
-              <section className="teacher-detail-section" aria-label="Мониторинг команд класса">
-                <div className="teacher-detail-header">
-                  <div>
-                    <h2>
-                      Мониторинг класса: {sessionDetail.session.title} (
-                      <code>{sessionDetail.session.code}</code>)
-                    </h2>
-                    <p>
-                      Статус: {sessionDetail.session.active ? 'урок активен' : 'сессия закрыта'} ·
-                      Команд в уроке: {sessionDetail.teams.length}
-                    </p>
-                  </div>
-                  <div className="teacher-actions-row">
-                    <a
-                      className="btn btn--cyan btn--small"
-                      href={`/projector/${encodeURIComponent(sessionDetail.session.code)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Открыть проектор
-                    </a>
-                    <button
-                      type="button"
-                      className="btn btn--secondary btn--small"
-                      onClick={() => void handleDownloadSessionCsv(sessionDetail.session)}
-                    >
-                      Скачать CSV урока
-                    </button>
-                  </div>
-                </div>
-
-                {sessionDetail.teams.length === 0 ? (
-                  <p>
-                    Пока ни одна команда не вошла по коду{' '}
-                    <code>{sessionDetail.session.code}</code>.
-                  </p>
-                ) : (
-                  <div className="ts-table-wrap">
-                    <table className="session-table teacher-teams-table">
-                      <thead>
-                        <tr>
-                          <th>Команда</th>
-                          <th>ПИН-код</th>
-                          <th>Этап миссии</th>
-                          <th>Лига</th>
-                          <th>Попытки</th>
-                          <th>Лучший результат</th>
-                          <th>Модерация</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {sessionDetail.teams.map((team) => {
-                          const isEditing = editingTeamId === team.id;
-                          const isBusy = moderatingTeamId === team.id;
-                          const earnedLeagues = LEAGUES.filter((lg) => Boolean(team.bestResults[lg]));
-
-                          return (
-                            <tr
-                              key={team.id}
-                              className={team.hidden ? 'team-row--hidden' : undefined}
-                            >
-                              <td>
-                                {isEditing ? (
-                                  <form
-                                    className="inline-rename-form"
-                                    onSubmit={(e) => void handleRenameSubmit(e, team.id)}
-                                  >
-                                    <input
-                                      className="text-input text-input--compact"
-                                      value={editingName}
-                                      onChange={(e) => setEditingName(e.target.value)}
-                                      maxLength={TEAM_NAME_MAX_LENGTH}
-                                      required
-                                      autoFocus
-                                    />
+                              </div>
+                            </td>
+                            <td>{session.title}</td>
+                            <td>{session.teamCount}</td>
+                            <td>{formatCreatedAt(session.createdAtIso)}</td>
+                            <td>
+                              <span
+                                className={`badge ${session.active ? 'badge--green' : 'badge--amber'}`}
+                              >
+                                {session.active ? 'Активна' : 'Закрыта'}
+                              </span>
+                            </td>
+                            <td>
+                              <div className="teacher-actions-row">
+                                <button
+                                  type="button"
+                                  className={`btn btn--small ${selected ? 'btn--cyan' : 'btn--secondary'}`}
+                                  aria-pressed={selected}
+                                  onClick={() => void handleSelectSession(session)}
+                                >
+                                  Мониторинг
+                                </button>
+                                <a
+                                  className="btn btn--secondary btn--small"
+                                  href={`/projector/${encodeURIComponent(session.code)}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                >
+                                  Экран проектора
+                                </a>
+                                <button
+                                  type="button"
+                                  className="btn btn--secondary btn--small"
+                                  onClick={() => void handleDownloadSessionCsv(session)}
+                                >
+                                  CSV урока
+                                </button>
+                                {session.active && confirmCloseSessionId === session.id ? (
+                                  <div className="inline-confirm" role="group" aria-label="Подтвердить завершение урока">
+                                    <span className="inline-confirm-text">Завершить?</span>
                                     <button
-                                      type="submit"
-                                      className="btn btn--primary btn--small"
-                                      disabled={isBusy}
+                                      type="button"
+                                      className="btn btn--danger btn--small"
+                                      onClick={() => {
+                                        setConfirmCloseSessionId(null);
+                                        void handleToggleSession(session);
+                                      }}
                                     >
-                                      Сохранить
+                                      Да
                                     </button>
                                     <button
                                       type="button"
                                       className="btn btn--secondary btn--small"
-                                      onClick={() => {
-                                        setEditingTeamId(null);
-                                        setEditingName('');
-                                      }}
+                                      onClick={() => setConfirmCloseSessionId(null)}
                                     >
                                       Отмена
                                     </button>
-                                  </form>
+                                  </div>
                                 ) : (
-                                  <div className="teacher-team-name-cell">
-                                    <strong>{team.name}</strong>
-                                    {team.hidden && (
-                                      <span className="badge badge--amber">Скрыта</span>
+                                  <button
+                                    type="button"
+                                    className={`btn btn--small ${session.active ? 'btn--amber' : 'btn--secondary'}`}
+                                    onClick={() => {
+                                      if (session.active) {
+                                        setConfirmCloseSessionId(session.id);
+                                      } else {
+                                        void handleToggleSession(session);
+                                      }
+                                    }}
+                                    title={
+                                      session.active
+                                        ? 'Закрыть вход и приём зачётных попыток'
+                                        : 'Открыть сессию урока заново'
+                                    }
+                                  >
+                                    {session.active ? 'Завершить урок' : 'Открыть урок'}
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {selectedSessionId !== null && sessionDetail?.session.id !== selectedSessionId && !error && (
+                <div className="fetch-status" role="status">Загружается мониторинг команд…</div>
+              )}
+
+              {sessionDetail && sessionDetail.session.id === selectedSessionId && (
+                <section className="teacher-detail-section" aria-label="Мониторинг команд класса">
+                  <div className="teacher-detail-header">
+                    <div>
+                      <h2>
+                        Мониторинг класса: {sessionDetail.session.title} (
+                        <code>{sessionDetail.session.code}</code>)
+                      </h2>
+                      <p className="home-section-hint">
+                        Статус: {sessionDetail.session.active ? 'урок активен' : 'сессия закрыта'} ·
+                        Команд в уроке: {sessionDetail.teams.length}
+                      </p>
+                    </div>
+                  </div>
+
+                  {sessionDetail.teams.length === 0 ? (
+                    <p>
+                      Пока ни одна команда не вошла по коду{' '}
+                      <code>{sessionDetail.session.code}</code>.
+                    </p>
+                  ) : (
+                    <div className="ts-table-wrap">
+                      <table className="session-table teacher-teams-table tabular-nums">
+                        <thead>
+                          <tr>
+                            <th>Команда</th>
+                            <th>ПИН-код</th>
+                            <th>Этап миссии</th>
+                            <th>Лига</th>
+                            <th>Попытки</th>
+                            <th>Лучший результат</th>
+                            <th>Модерация</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {sessionDetail.teams.map((team) => {
+                            const isEditing = editingTeamId === team.id;
+                            const isBusy = moderatingTeamId === team.id;
+                            const earnedLeagues = LEAGUES.filter((lg) => Boolean(team.bestResults[lg]));
+
+                            return (
+                              <tr
+                                key={team.id}
+                                className={team.hidden ? 'team-row--hidden' : undefined}
+                              >
+                                <td>
+                                  {isEditing ? (
+                                    <form
+                                      className="inline-rename-form"
+                                      onSubmit={(e) => void handleRenameSubmit(e, team.id)}
+                                    >
+                                      <input
+                                        className="text-input text-input--compact"
+                                        aria-label="Новое название команды"
+                                        value={editingName}
+                                        onChange={(e) => setEditingName(e.target.value)}
+                                        maxLength={TEAM_NAME_MAX_LENGTH}
+                                        required
+                                        autoFocus
+                                      />
+                                      <button
+                                        type="submit"
+                                        className="btn btn--primary btn--small"
+                                        disabled={isBusy}
+                                      >
+                                        Сохранить
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="btn btn--secondary btn--small"
+                                        onClick={() => {
+                                          setEditingTeamId(null);
+                                          setEditingName('');
+                                        }}
+                                      >
+                                        Отмена
+                                      </button>
+                                    </form>
+                                  ) : (
+                                    <div className="teacher-team-name-cell">
+                                      <strong>{team.name}</strong>
+                                      {team.hidden && (
+                                        <span className="badge badge--amber">Скрыта</span>
+                                      )}
+                                    </div>
+                                  )}
+                                </td>
+                                <td>
+                                  <code className="teacher-pin">{team.pin}</code>
+                                </td>
+                                <td>{MISSION_STAGE_LABELS[team.currentStage]}</td>
+                                <td>{LEAGUE_DESCRIPTORS[team.selectedLeague].name}</td>
+                                <td>
+                                  <div className="teacher-attempts-cell">
+                                    <span>Всего: {team.totalAttempts}</span>
+                                    <span className="teacher-submeta">
+                                      Ручные: {team.trainerAttempts + team.earthControlAttempts} ·
+                                      Зачёт: {team.totalSubmissions}
+                                    </span>
+                                    {team.lastSubmission && !team.lastSubmission.passed && (
+                                      <span className="teacher-submeta teacher-submeta--warn">
+                                        Сбой на спуске №{team.lastSubmission.failedScenarioNumber} (
+                                        {LEAGUE_DESCRIPTORS[team.lastSubmission.league].name})
+                                      </span>
                                     )}
                                   </div>
-                                )}
-                              </td>
-                              <td>
-                                <code className="teacher-pin">{team.pin}</code>
-                              </td>
-                              <td>{MISSION_STAGE_LABELS[team.currentStage]}</td>
-                              <td>{LEAGUE_DESCRIPTORS[team.selectedLeague].name}</td>
-                              <td>
-                                <div className="teacher-attempts-cell">
-                                  <span>Всего: {team.totalAttempts}</span>
-                                  <span className="teacher-submeta">
-                                    Ручные: {team.trainerAttempts + team.earthControlAttempts} ·
-                                    Зачёт: {team.totalSubmissions}
-                                  </span>
-                                  {team.lastSubmission && !team.lastSubmission.passed && (
-                                    <span className="teacher-submeta teacher-submeta--warn">
-                                      Сбой на спуске №{team.lastSubmission.failedScenarioNumber} (
-                                      {LEAGUE_DESCRIPTORS[team.lastSubmission.league].name})
-                                    </span>
+                                </td>
+                                <td>
+                                  {earnedLeagues.length === 0 ? (
+                                    <span className="teacher-submeta">Нет зачёта</span>
+                                  ) : (
+                                    <div className="teacher-best-list">
+                                      {earnedLeagues.map((lg) => {
+                                        const best = team.bestResults[lg]!;
+                                        return (
+                                          <div key={lg} className="teacher-best-item">
+                                            <span className="teacher-best-league">
+                                              {LEAGUE_DESCRIPTORS[lg].name}:
+                                            </span>{' '}
+                                            <span>{VICTORY_RANK_LABELS[best.victoryRank]}</span> ·{' '}
+                                            <span className="lb-mono">
+                                              КПД {best.efficiencyPercent.toFixed(2)}%
+                                            </span>{' '}
+                                            ·{' '}
+                                            <span className="lb-mono">
+                                              {formatElapsedDuration(best.elapsedTimeS)}
+                                            </span>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
                                   )}
-                                </div>
-                              </td>
-                              <td>
-                                {earnedLeagues.length === 0 ? (
-                                  <span className="teacher-submeta">Нет зачёта</span>
-                                ) : (
-                                  <div className="teacher-best-list">
-                                    {earnedLeagues.map((lg) => {
-                                      const best = team.bestResults[lg]!;
-                                      return (
-                                        <div key={lg} className="teacher-best-item">
-                                          <span className="teacher-best-league">
-                                            {LEAGUE_DESCRIPTORS[lg].name}:
-                                          </span>{' '}
-                                          <span>{VICTORY_RANK_LABELS[best.victoryRank]}</span> ·{' '}
-                                          <span className="lb-mono">
-                                            КПД {best.efficiencyPercent.toFixed(2)}%
-                                          </span>{' '}
-                                          ·{' '}
-                                          <span className="lb-mono">
-                                            {formatElapsedDuration(best.elapsedTimeS)}
-                                          </span>
-                                        </div>
-                                      );
-                                    })}
+                                </td>
+                                <td>
+                                  <div className="teacher-actions-row">
+                                    <button
+                                      type="button"
+                                      className="btn btn--secondary btn--small"
+                                      disabled={isBusy}
+                                      onClick={() => {
+                                        setEditingTeamId(team.id);
+                                        setEditingName(team.name);
+                                      }}
+                                    >
+                                      Переименовать
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={`btn btn--small ${team.hidden ? 'btn--cyan' : 'btn--amber'}`}
+                                      disabled={isBusy}
+                                      onClick={() => void handleToggleTeamHidden(team)}
+                                    >
+                                      {team.hidden ? 'Вернуть' : 'Скрыть'}
+                                    </button>
                                   </div>
-                                )}
-                              </td>
-                              <td>
-                                <div className="teacher-actions-row">
-                                  <button
-                                    type="button"
-                                    className="btn btn--secondary btn--small"
-                                    disabled={isBusy}
-                                    onClick={() => {
-                                      setEditingTeamId(team.id);
-                                      setEditingName(team.name);
-                                    }}
-                                  >
-                                    Переименовать
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={`btn btn--small ${team.hidden ? 'btn--cyan' : 'btn--amber'}`}
-                                    disabled={isBusy}
-                                    onClick={() => void handleToggleTeamHidden(team)}
-                                  >
-                                    {team.hidden ? 'Вернуть' : 'Скрыть'}
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
 
-                {sessionLeaderboard &&
-                  sessionLeaderboard.session.code === sessionDetail.session.code && (
-                  <div className="teacher-lb-preview">
-                    <div className="teacher-detail-header">
-                      <h3>Публичный лидерборд урока (предпросмотр)</h3>
-                      <LeagueCountTabs
-                        selectedLeague={previewLeague}
-                        leagues={sessionLeaderboard.leagues}
-                        onSelectLeague={setPreviewLeague}
-                        ariaLabel="Лиги предпросмотра"
-                        showSpeedLimit={false}
+                  {sessionLeaderboard &&
+                    sessionLeaderboard.session.code === sessionDetail.session.code && (
+                    <div className="teacher-lb-preview">
+                      <div className="teacher-detail-header">
+                        <h3>Публичный лидерборд урока (предпросмотр)</h3>
+                        <LeagueCountTabs
+                          selectedLeague={previewLeague}
+                          leagues={sessionLeaderboard.leagues}
+                          onSelectLeague={setPreviewLeague}
+                          ariaLabel="Лиги предпросмотра"
+                          showSpeedLimit={false}
+                        />
+                      </div>
+                      <LeaderboardTable
+                        entries={sessionLeaderboard.leagues[previewLeague]}
+                        league={previewLeague}
                       />
                     </div>
-                    <LeaderboardTable
-                      entries={sessionLeaderboard.leagues[previewLeague]}
-                      league={previewLeague}
-                    />
-                  </div>
-                )}
-              </section>
-            )}
-          </div>
-        )}
+                  )}
+                </section>
+              )}
+            </div>
+          )}
+        </div>
 
-        {error && (
-          <div className="team-entry-error" role="alert">
-            ⚠ {error}
-          </div>
-        )}
-
-        <p className="home-footer-link">
+        <footer className="home-footer lb-footer-links">
           <a href="/">← На главную</a>
-        </p>
+        </footer>
       </section>
     </main>
   );

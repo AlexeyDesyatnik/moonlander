@@ -90,8 +90,21 @@ export function ProjectorPage({ sessionCode }: ProjectorPageProps) {
     }
   }
 
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'daylight') {
+      root.setAttribute('data-theme', 'daylight');
+    } else {
+      root.removeAttribute('data-theme');
+    }
+    return () => {
+      root.removeAttribute('data-theme');
+    };
+  }, [theme]);
+
   const entries = data ? data.leagues[selectedLeague] : [];
   const inProgressEntries = data ? data.inProgress : [];
+  const isLoading = !data && !error;
 
   return (
     <main
@@ -129,7 +142,7 @@ export function ProjectorPage({ sessionCode }: ProjectorPageProps) {
         <div className="projector-actions">
           <button
             type="button"
-            className="btn btn--primary"
+            className={`btn ${isFullscreen ? 'btn--secondary' : 'btn--primary'}`}
             onClick={() => void toggleFullscreen()}
           >
             {isFullscreen ? 'Выйти из полного экрана' : 'На весь экран'}
@@ -197,14 +210,22 @@ export function ProjectorPage({ sessionCode }: ProjectorPageProps) {
           меньшее время от входа команды в сессию урока.
         </p>
 
-        <LeaderboardTable
-          entries={entries}
-          league={selectedLeague}
-          variant="projector"
-          emptyMessage={`В лиге «${LEAGUE_DESCRIPTORS[selectedLeague].name}» пока нет сданных испытательных серий.`}
-        />
+        {isLoading ? (
+          <div className="fetch-status" role="status">
+            Загружаются результаты сессии урока…
+          </div>
+        ) : (
+          <>
+            <LeaderboardTable
+              entries={entries}
+              league={selectedLeague}
+              variant="projector"
+              emptyMessage={`В лиге «${LEAGUE_DESCRIPTORS[selectedLeague].name}» пока нет сданных испытательных серий.`}
+            />
 
-        <InProgressLeaderboardTable entries={inProgressEntries} variant="projector" />
+            <InProgressLeaderboardTable entries={inProgressEntries} variant="projector" />
+          </>
+        )}
       </section>
     </main>
   );

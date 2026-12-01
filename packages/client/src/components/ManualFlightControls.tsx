@@ -30,9 +30,23 @@ export function useManualThrottleShortcuts(
   isInFlightRef: MutableRefObject<boolean>,
   setCommandedThrottle: Dispatch<SetStateAction<number>>,
   onRestart: () => void,
+  onTogglePause?: () => void,
 ) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+
+      const target = event.target as HTMLElement | null;
+      const isTextControl =
+        target instanceof HTMLInputElement && target.type !== 'range'
+          ? true
+          : target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
+      if (isTextControl) {
+        return;
+      }
+
       if (event.code === 'KeyR') {
         onRestart();
         return;
@@ -41,7 +55,12 @@ export function useManualThrottleShortcuts(
         return;
       }
 
-      const target = event.target as HTMLElement | null;
+      if (event.code === 'Space' && onTogglePause && !(target instanceof HTMLButtonElement)) {
+        event.preventDefault();
+        onTogglePause();
+        return;
+      }
+
       const isRangeInput = target instanceof HTMLInputElement && target.type === 'range';
 
       if (event.code === 'KeyW' || (!isRangeInput && event.code === 'ArrowUp')) {
@@ -59,7 +78,7 @@ export function useManualThrottleShortcuts(
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isInFlightRef, setCommandedThrottle, onRestart]);
+  }, [isInFlightRef, setCommandedThrottle, onRestart, onTogglePause]);
 }
 
 interface KeyboardControlsCardProps {
@@ -104,6 +123,12 @@ export function KeyboardControlsCard({
             <kbd className="kbd">X</kbd>
             <span className="kbd-sep">/</span>
             <kbd className="kbd">0</kbd>
+          </span>
+        </li>
+        <li className="hotkey-item">
+          <span>Пауза / продолжить</span>
+          <span className="hotkey-keys">
+            <kbd className="kbd">Space</kbd>
           </span>
         </li>
         <li className="hotkey-item">
@@ -163,6 +188,7 @@ export function ManualThrottleBox({
             key={preset}
             type="button"
             disabled={disabled}
+            aria-pressed={value === preset}
             className={`preset-btn ${value === preset ? 'preset-btn--active' : ''}`}
             onClick={() => onChange(preset)}
           >

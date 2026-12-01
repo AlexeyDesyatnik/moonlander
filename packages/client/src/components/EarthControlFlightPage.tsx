@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ALTITUDE_CEILING_MULTIPLIER,
   EARTH_MOON_DISTANCE_KM,
@@ -39,6 +39,7 @@ interface EarthControlFlightPageProps {
   readonly onAttemptCompleted: (outcome: FlightOutcome) => void;
   readonly onExitToHome: () => void;
   readonly modeLabel?: string;
+  readonly syncStatusNode?: ReactNode;
 }
 
 function findFirstTrueEndIndex(earthFlight: EarthControlFlightState): number {
@@ -57,6 +58,7 @@ export function EarthControlFlightPage({
   onAttemptCompleted,
   onExitToHome,
   modeLabel = 'Свободный полёт',
+  syncStatusNode = null,
 }: EarthControlFlightPageProps) {
   const [earthFlight, setEarthFlight] = useState<EarthControlFlightState>(() =>
     createEarthControlFlight(craft, initialConditions),
@@ -184,7 +186,11 @@ export function EarthControlFlightPage({
     return () => window.clearInterval(intervalId);
   }, [showComparison, isReplaying, earthFlight.history.length]);
 
-  useManualThrottleShortcuts(inFlightRef, setCommandedThrottle, handleRestart);
+  const handleTogglePause = useCallback(() => {
+    setIsPaused((p) => !p);
+  }, []);
+
+  useManualThrottleShortcuts(inFlightRef, setCommandedThrottle, handleRestart, handleTogglePause);
 
   const isFinished = earthFlight.status === 'finished';
   const autopilotUnlocked = isStageUnlocked(progression, 'autopilot');
@@ -228,7 +234,12 @@ export function EarthControlFlightPage({
   const fuelPercent = craft.initialFuelKg > 0 ? (displayedState.fuelKg / craft.initialFuelKg) * 100 : 0;
   const reservePercent =
     craft.initialFuelKg > 0 ? (craft.returnReserveFuelKg / craft.initialFuelKg) * 100 : 0;
-  const { speedClass, speedDirection } = describeDescentSpeed(displayedState.descentSpeedMs, craft);
+  const { speedClass, speedDirectionSymbol, speedDirectionLabel } = describeDescentSpeed(
+    displayedState.descentSpeedMs,
+    craft,
+  );
+  const oneWayDelayText = ONE_WAY_LIGHT_DELAY_S.toFixed(1).replace('.', ',');
+  const roundTripDelayText = ROUND_TRIP_LIGHT_DELAY_S.toFixed(1).replace('.', ',');
 
   const finalOutcome = earthFlight.earthObservedState.outcome;
 
@@ -257,11 +268,13 @@ export function EarthControlFlightPage({
   );
 
   return (
-    <div className="flight-shell">
+    <div className="flight-shell flight-shell--trainer">
+      <h1 className="sr-only">Управление с Земли — Moonlander</h1>
       <header className="topbar">
         <div className="topbar-left">
           <span className="topbar-title">Moonlander</span>
           <span className="badge badge--cyan">{modeLabel}</span>
+          {syncStatusNode}
           <LeagueTopbarSwitch selectedLeague={craft.league} onSelectLeague={onSelectLeague} />
           <span className="badge">Попытка #{attemptNumber}</span>
         </div>
@@ -295,22 +308,19 @@ export function EarthControlFlightPage({
 
       <main className="flight-grid">
         <div className="left-column">
-          <CraftPassportCard craft={craft} currentFuelKg={displayedState.fuelKg} />
-
           {isFinished ? (
             <section className="panel light-speed-card" aria-label="Физический вывод о скорости света">
               <h2 className="panel-title">Почему нужен бортовой автопилот?</h2>
               <p className="light-speed-text">
                 Расстояние до Луны — <strong>{EARTH_MOON_DISTANCE_KM.toLocaleString('ru-RU')} км</strong>.
                 Даже со скоростью света (~300 000 км/с) телеметрия идёт до Земли{' '}
-                <strong>~{ONE_WAY_LIGHT_DELAY_S.toFixed(1)} с</strong>, а команда тяги обратно — ещё{' '}
-                <strong>~{ONE_WAY_LIGHT_DELAY_S.toFixed(1)} с</strong>.
+                <strong>~{oneWayDelayText} с</strong>, а команда тяги обратно — ещё{' '}
+                <strong>~{oneWayDelayText} с</strong>.
               </p>
               <p className="light-speed-text">
-                За суммарные <strong>~{ROUND_TRIP_LIGHT_DELAY_S.toFixed(1)} с</strong> посадочный
-                модуль успевает сильно изменить высоту и скорость спуска. Чтобы садиться точно и
-                экономно, решения должен принимать <strong>автопилот</strong> прямо на борту без
-                задержки сигнала.
+                За суммарные <strong>~{roundTripDelayText} с</strong> посадочный модуль успевает
+                сильно изменить высоту и скорость спуска. Чтобы садиться точно и экономно, решения
+                должен принимать <strong>автопилот</strong> прямо на борту без задержки сигнала.
               </p>
               {progression.earthControlAttempts <= 1 && (
                 <p className="light-speed-hint">
@@ -330,10 +340,12 @@ export function EarthControlFlightPage({
             </section>
           ) : (
             <KeyboardControlsCard
-              title="Управление с Земли (задержка ~2.6 с)"
-              note="Приборы показывают состояние посадочного модуля с опозданием 1.3 с, а команда тяги доходит до двигателя ещё через 1.3 с."
+              title={`Управление с Земли (задержка ~${roundTripDelayText} с)`}
+              note={`Приборы показывают состояние модуля с опозданием ${oneWayDelayText} с, а команда тяги доходит до двигателя ещё через ${oneWayDelayText} с.`}
             />
           )}
+
+          <CraftPassportCard craft={craft} currentFuelKg={displayedState.fuelKg} />
         </div>
 
         <section
@@ -355,20 +367,20 @@ export function EarthControlFlightPage({
               state={displayedState}
               craft={craft}
               ghostState={displayedGhostState}
-              primaryTag="Показания Земли (−1.3 с)"
+              primaryTag={`Показания Земли (−${oneWayDelayText} с)`}
               ghostTag="Реально на Луне"
             />
 
             {!isFinished && (
               <div className="delay-live-pill" aria-live="polite">
-                Телеметрия Земли · задержка −{ONE_WAY_LIGHT_DELAY_S.toFixed(1)} с
+                Телеметрия Земли · задержка −{oneWayDelayText} с
               </div>
             )}
 
             {isFinished && !showComparison && finalOutcome.kind === 'soft_landing' && (
               <section className="outcome-overlay outcome-overlay--soft" role="status">
                 <div>
-                  <h2 className="outcome-title">Мягкая посадка с задержкой 2.6 с!</h2>
+                  <h2 className="outcome-title">Мягкая посадка с задержкой {roundTripDelayText} с!</h2>
                   <p className="outcome-details">
                     Касание: <strong>{finalOutcome.touchdownSpeedMs.toFixed(2)} м/с</strong> ·
                     Топливо: <strong>{finalOutcome.remainingFuelKg.toFixed(1)} кг</strong> ·
@@ -412,10 +424,10 @@ export function EarthControlFlightPage({
 
           <div className="instruments-strip">
             <div className="metric-card">
-              <div className="metric-label">Высота h (Земля)</div>
+              <div className="metric-label">Высота (Земля)</div>
               <div className="metric-value">{displayedState.altitudeM.toFixed(1)} м</div>
               {displayedGhostState ? (
-                <div className="metric-sub metric-sub--ghost">
+                <div className="metric-sub metric-sub--ghost tabular-nums">
                   Реально: {displayedGhostState.altitudeM.toFixed(1)} м (Δ{' '}
                   {(displayedGhostState.altitudeM - displayedState.altitudeM).toFixed(1)})
                 </div>
@@ -427,25 +439,30 @@ export function EarthControlFlightPage({
             </div>
 
             <div className="metric-card">
-              <div className="metric-label">Скорость спуска v</div>
+              <div className="metric-label">Скорость спуска</div>
               <div className={`metric-value ${speedClass}`}>
                 {displayedState.descentSpeedMs.toFixed(1)} м/с
+                <span className="trainer-speed-direction" role="img" aria-label={speedDirectionLabel}>
+                  {speedDirectionSymbol}
+                </span>
               </div>
               {displayedGhostState ? (
-                <div className="metric-sub metric-sub--ghost">
+                <div className="metric-sub metric-sub--ghost tabular-nums">
                   Реально: {displayedGhostState.descentSpeedMs.toFixed(1)} м/с (Δ{' '}
                   {(displayedGhostState.descentSpeedMs - displayedState.descentSpeedMs).toFixed(1)})
                 </div>
               ) : (
-                <div className="metric-sub">{speedDirection}</div>
+                <div className="metric-sub tabular-nums">
+                  При касании ≤ {craft.softLandingMaxSpeedMs} м/с
+                </div>
               )}
             </div>
 
             <div className="metric-card">
-              <div className="metric-label">Топливо m_fuel</div>
+              <div className="metric-label">Топливо</div>
               <div className="metric-value">{displayedState.fuelKg.toFixed(1)} кг</div>
               {displayedGhostState ? (
-                <div className="metric-sub metric-sub--ghost">
+                <div className="metric-sub metric-sub--ghost tabular-nums">
                   Реально: {displayedGhostState.fuelKg.toFixed(1)} кг
                 </div>
               ) : (
@@ -464,15 +481,15 @@ export function EarthControlFlightPage({
             </div>
 
             <div className="metric-card">
-              <div className="metric-label">Тяга F (телеметрия)</div>
+              <div className="metric-label">Тяга (телеметрия)</div>
               <div className="metric-value">{displayedState.actualThrustN.toFixed(0)} Н</div>
               {displayedGhostState ? (
-                <div className="metric-sub metric-sub--ghost">
+                <div className="metric-sub metric-sub--ghost tabular-nums">
                   Реально: {displayedGhostState.actualThrustN.toFixed(0)} Н (
                   {displayedGhostState.throttlePercent.toFixed(0)}%)
                 </div>
               ) : (
-                <div className="metric-sub">
+                <div className="metric-sub tabular-nums">
                   {displayedState.fuelKg <= 0 && !isFinished
                     ? 'Топливо на исходе'
                     : `${displayedState.throttlePercent.toFixed(0)}% · команда ${commandedThrottle}%`}
@@ -495,6 +512,7 @@ export function EarthControlFlightPage({
                   <button
                     type="button"
                     className={`btn btn--small ${showComparison ? 'btn--cyan' : 'btn--amber'}`}
+                    aria-pressed={showComparison}
                     onClick={handleToggleComparison}
                   >
                     {showComparison ? '✓ Призрак включён' : 'Включить «призрак» сравнения'}
@@ -554,7 +572,7 @@ export function EarthControlFlightPage({
           ) : (
             <ManualThrottleBox
               sliderId="earth-throttle-slider"
-              label="Команда тяги с Земли (дойдёт до Луны через +1.3 с)"
+              label={`Команда тяги с Земли (дойдёт до Луны через +${oneWayDelayText} с)`}
               value={commandedThrottle}
               minThrottlePercent={craft.minThrottlePercent}
               onChange={setCommandedThrottle}
@@ -570,9 +588,9 @@ export function EarthControlFlightPage({
             panelTitle={
               showComparison
                 ? 'Сравнение телеметрии (Земля vs Луна)'
-                : 'Телеметрия оператора на Земле (−1.3 с)'
+                : `Телеметрия оператора на Земле (−${oneWayDelayText} с)`
             }
-            primaryLegend="Земля (−1.3 с)"
+            primaryLegend={`Земля (−${oneWayDelayText} с)`}
             ghostLegend="Реально на Луне"
             craft={craft}
             initialAltitudeM={earthFlight.trueState.initialAltitudeM}

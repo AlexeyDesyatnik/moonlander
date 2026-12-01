@@ -103,6 +103,11 @@
   --status-danger-soft: rgba(248, 113, 113, 0.13);
   --status-danger-border: rgba(248, 113, 113, 0.45);
 
+  /* Subtle avionics surface tints for Blockly categories */
+  --blockly-control-fill: #241f18;
+  --blockly-telemetry-fill: #14202b;
+  --blockly-logic-fill: #1b212c;
+
   /* Translucent console overlays */
   --overlay-scrim: rgba(9, 11, 15, 0.84);
   --overlay-hud: rgba(16, 19, 24, 0.92);
@@ -148,6 +153,7 @@
   --daylight-status-danger-border: rgba(185, 28, 28, 0.4);
 }
 
+html[data-theme='daylight'],
 .projector-shell[data-theme='daylight'] {
   --bg-void: var(--daylight-bg-void);
   --bg-console: var(--daylight-bg-console);
@@ -223,6 +229,18 @@ button {
   cursor: pointer;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 :where(button, a, input, select, textarea, [tabindex]):focus-visible {
   outline: var(--focus-ring);
   outline-offset: 2px;
@@ -279,6 +297,28 @@ button {
   border-radius: var(--radius-sm);
   display: flex;
   flex-direction: column;
+}
+
+.home-console--wide {
+  max-width: 1240px;
+}
+
+.console-page-header {
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.console-page-body {
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.teacher-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .home-header {
@@ -1016,8 +1056,7 @@ button {
   font-size: 12px;
 }
 
-.metric-value--ok,
-.metric-value--good {
+.metric-value--ok {
   color: var(--status-ok);
 }
 
@@ -1200,6 +1239,7 @@ button {
 
 /* Mission Stage Progression Bar */
 .stage-bar {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1256,14 +1296,42 @@ button {
 }
 
 .stage-pill--locked {
-  opacity: 0.52;
-  cursor: not-allowed;
+  opacity: 0.62;
+  cursor: help;
+}
+
+.stage-pill--locked:hover {
+  opacity: 0.85;
+  border-color: var(--border-strong);
 }
 
 .stage-pill-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 700;
+}
+
+.stage-lock-icon {
+  display: block;
+}
+
+.stage-lock-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  max-width: 340px;
+  padding: 7px 10px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-console);
+  border: 1px solid var(--accent-amber-border);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: var(--shadow-modal);
 }
 
 /* Earth <-> Moon Light-Speed Communication Link */
@@ -1458,6 +1526,25 @@ button {
   gap: 8px;
 }
 
+.constructor-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.constructor-step-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.formula-help-toggle {
+  margin-left: auto;
+  padding: 2px 7px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
 .constructor-actions {
   display: flex;
   align-items: center;
@@ -1580,6 +1667,57 @@ button {
 .blocklyTreeLabel {
   font-size: 13px !important;
   font-weight: 600 !important;
+}
+
+/* Blockly editable field inputs (white pill background) */
+.blocklyWidgetDiv .blocklyHtmlInput {
+  color: var(--accent-amber-ink);
+  caret-color: var(--accent-amber-ink);
+}
+
+.blocklyWidgetDiv .blocklyHtmlInput::selection {
+  background: var(--accent-amber);
+  color: var(--accent-amber-ink);
+}
+
+/* Blockly dropdown menus (high-contrast items, hover highlight, and checkmark) */
+.blocklyDropDownDiv {
+  border-color: var(--border-strong) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: var(--shadow-modal) !important;
+}
+
+.blocklyDropDownDiv .blocklyMenuItem {
+  color: var(--text-primary);
+}
+
+.blocklyDropDownDiv .blocklyMenuItemContent {
+  color: inherit;
+}
+
+.blocklyDropDownDiv .blocklyMenuItemHighlight {
+  background-color: var(--accent-amber) !important;
+  color: var(--accent-amber-ink) !important;
+}
+
+.blocklyDropDownDiv .blocklyMenuItemSelected .blocklyMenuItemCheckbox {
+  background: none !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-amber);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.blocklyDropDownDiv .blocklyMenuItemSelected .blocklyMenuItemCheckbox::before {
+  content: '✓';
+}
+
+.blocklyDropDownDiv .blocklyMenuItemHighlight.blocklyMenuItemSelected .blocklyMenuItemCheckbox {
+  color: var(--accent-amber-ink);
 }
 
 .autopilot-right-col {
@@ -1797,11 +1935,16 @@ button {
   gap: 6px;
 }
 
-/* Safe scroll on 720p classroom displays so opened drawers never clip */
+/* Safe scroll on 720p classroom displays so opened drawers and Blockly never clip */
 @media (max-height: 780px) {
+  .constructor-panel,
   .autopilot-right-col,
   .center-column {
     overflow-y: auto;
+  }
+
+  .autopilot-right-col .proving-ground-panel {
+    flex: 1 0 auto;
   }
 
   .autopilot-passport-drawer {
@@ -1810,12 +1953,6 @@ button {
 }
 
 /* Topbar league switcher */
-.league-section-hint {
-  margin-top: 4px !important;
-  font-size: 13px !important;
-  color: var(--text-muted) !important;
-}
-
 .league-pill-group {
   display: inline-flex;
   align-items: center;
@@ -2051,31 +2188,33 @@ button {
 }
 
 .team-status-pill {
-  position: fixed;
-  left: 10px;
-  bottom: 10px;
-  z-index: 50;
-  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
   border-radius: var(--radius-xs);
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
-  background: var(--bg-console);
+  background: var(--status-ok-soft);
   color: var(--status-ok);
   border: 1px solid var(--status-ok-border);
+  white-space: nowrap;
 }
 
 .team-status-pill--saving {
+  background: var(--accent-telemetry-soft);
   color: var(--accent-telemetry);
   border-color: var(--accent-telemetry-border);
 }
 
 .team-status-pill--offline {
+  background: var(--accent-amber-soft);
   color: var(--accent-amber);
   border-color: var(--accent-amber-border);
 }
 
 .team-status-pill--draft_too_large {
+  background: var(--status-danger-soft);
   color: var(--status-danger);
   border-color: var(--status-danger-border);
 }
@@ -2142,17 +2281,6 @@ button {
 }
 
 /* Test Series grading modal, replay & Return-to-Earth animation */
-.submit-series-btn {
-  background: var(--accent-amber);
-  color: var(--accent-amber-ink);
-  border-color: var(--accent-amber);
-}
-
-.submit-series-btn:hover:not(:disabled) {
-  background: var(--accent-amber-hover);
-  border-color: var(--accent-amber-hover);
-}
-
 .best-result-pill {
   display: inline-flex;
   align-items: center;
@@ -2292,9 +2420,16 @@ button {
   height: 100%;
 }
 
+.return-replay-btn {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  background: var(--overlay-hud);
+}
+
 .ts-return-hero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(200px, 22%);
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 26%);
   gap: 12px;
 }
 
@@ -2318,12 +2453,16 @@ button {
   line-height: 1.15;
 }
 
-.ts-metrics-grid--return {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.ts-return-efficiency .metric-sub,
+.ts-metrics-grid .metric-sub {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.4;
 }
 
-.ts-metrics-grid--return .metric-sub {
-  white-space: normal;
+.ts-metrics-grid--return {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .ts-replay-toolbar {

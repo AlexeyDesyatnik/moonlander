@@ -4,6 +4,7 @@ import {
   FREE_FLIGHT_DRAFT_SCOPE,
   hydrateAutopilotDrafts,
   loadAutopilotDraft,
+  loadAutopilotDraftWithFallback,
   markAutopilotDraftSynced,
   saveAutopilotDraft,
   type DraftScope,
@@ -191,5 +192,41 @@ describe('draftStorage', () => {
     // Confirming Y clears pendingSync as expected.
     markAutopilotDraftSynced('cadets', teamScope, draftY.localRevision);
     expect(loadAutopilotDraft('cadets', teamScope).pendingSync).toBe(false);
+  });
+
+  it('carries over an existing program when switching to a league with no saved draft yet', () => {
+    const cadetsProgram = makeProgram(65);
+    const cadetsBlockly = { blocks: { from: 'cadets' } };
+    saveAutopilotDraft('cadets', cadetsProgram, cadetsBlockly, FREE_FLIGHT_DRAFT_SCOPE);
+
+    const inherited = loadAutopilotDraftWithFallback(
+      'engineers',
+      FREE_FLIGHT_DRAFT_SCOPE,
+      'cadets',
+    );
+    expect(inherited.league).toBe('engineers');
+    expect(inherited.isPersisted).toBe(false);
+    expect(inherited.program).toEqual(cadetsProgram);
+    expect(inherited.blocklyState).toEqual(cadetsBlockly);
+
+    // Once the target league has its own persisted draft, it is preserved instead of overwritten.
+    const engineersProgram = makeProgram(82);
+    saveAutopilotDraft('engineers', engineersProgram, { blocks: { from: 'engineers' } }, FREE_FLIGHT_DRAFT_SCOPE);
+    const ownDraft = loadAutopilotDraftWithFallback('engineers', FREE_FLIGHT_DRAFT_SCOPE, 'cadets');
+    expect(ownDraft.isPersisted).toBe(true);
+    expect(ownDraft.program).toEqual(engineersProgram);
+  });
+
+  it('does not carry over an explicitly cleared empty workspace into another league', () => {
+    saveAutopilotDraft(
+      'cadets',
+      { version: 1, statements: [] },
+      { blocks: { empty: true } },
+      FREE_FLIGHT_DRAFT_SCOPE,
+    );
+
+    const fallback = loadAutopilotDraftWithFallback('engineers', FREE_FLIGHT_DRAFT_SCOPE, 'cadets');
+    expect(fallback.isPersisted).toBe(false);
+    expect(fallback.program.statements.length).toBeGreaterThan(0);
   });
 });

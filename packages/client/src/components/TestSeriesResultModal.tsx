@@ -6,6 +6,7 @@ import {
   VICTORY_RANK_LABELS,
   type CraftConfig,
   type FlightState,
+  type InitialConditions,
   type ProvingGroundSample,
   type TeamTestSeriesSubmissionResponse,
 } from '@moonlander/shared';
@@ -15,6 +16,7 @@ import {
   type ReplayClockState,
 } from '../utils/replayPlayback.js';
 import { LanderCanvas } from './LanderCanvas.js';
+import { describeDescentSpeed } from './ManualFlightControls.js';
 import { ReturnToEarthCanvas } from './ReturnToEarthCanvas.js';
 import { TelemetryCharts, type TelemetryPoint } from './TelemetryCharts.js';
 
@@ -26,6 +28,7 @@ interface TestSeriesResultModalProps {
   readonly submission: TeamTestSeriesSubmissionResponse;
   readonly isFreeFlight: boolean;
   readonly sessionCode?: string;
+  readonly onOpenInProvingGround?: (conditions: InitialConditions) => void;
   readonly onClose: () => void;
 }
 
@@ -71,6 +74,7 @@ export function TestSeriesResultModal({
   submission,
   isFreeFlight,
   sessionCode,
+  onOpenInProvingGround,
   onClose,
 }: TestSeriesResultModalProps) {
   const { result, isNewBest, bestResult, submissionsCount } = submission;
@@ -190,10 +194,13 @@ export function TestSeriesResultModal({
         }
         const first = focusable[0]!;
         const last = focusable[focusable.length - 1]!;
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
+        const active = document.activeElement;
+        if (event.shiftKey) {
+          if (active === first || active === modalRef.current || !modalRef.current.contains(active)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || !modalRef.current.contains(active)) {
           event.preventDefault();
           first.focus();
         }
@@ -371,6 +378,11 @@ export function TestSeriesResultModal({
       )
     : failedScenario.finalState;
 
+  const { speedClass: replaySpeedClass } = describeDescentSpeed(
+    replayFlightState.descentSpeedMs,
+    craft,
+  );
+
   return (
     <div
       className="ts-modal-backdrop"
@@ -379,7 +391,7 @@ export function TestSeriesResultModal({
       aria-label="Разбор ошибки испытательной серии"
       onClick={handleBackdropClick}
     >
-      <section className="ts-modal ts-modal--wide" ref={modalRef} tabIndex={-1}>
+      <section className="ts-modal ts-modal--wide tabular-nums" ref={modalRef} tabIndex={-1}>
         <header className="ts-modal-header">
           <div>
             <div className="badge-row">
@@ -400,9 +412,20 @@ export function TestSeriesResultModal({
               сценариев не раскрываются.
             </p>
           </div>
-          <button type="button" className="btn btn--secondary btn--small" onClick={onClose}>
-            Вернуться в конструктор
-          </button>
+          <div className="ts-modal-header-actions">
+            {onOpenInProvingGround && (
+              <button
+                type="button"
+                className="btn btn--primary btn--small"
+                onClick={() => onOpenInProvingGround(failedScenario.initialConditions)}
+              >
+                Открыть в Полигоне
+              </button>
+            )}
+            <button type="button" className="btn btn--secondary btn--small" onClick={onClose}>
+              Вернуться в конструктор
+            </button>
+          </div>
         </header>
 
         {bestResult && (
@@ -436,6 +459,7 @@ export function TestSeriesResultModal({
                 key={speed}
                 type="button"
                 className={`pg-seg-btn ${replaySpeed === speed ? 'pg-seg-btn--active' : ''}`}
+                aria-pressed={replaySpeed === speed}
                 onClick={() => setReplaySpeed(speed)}
               >
                 x{speed}
@@ -470,7 +494,9 @@ export function TestSeriesResultModal({
               </div>
               <div className="metric-card">
                 <div className="metric-label">Скорость v</div>
-                <div className="metric-value">{replayFlightState.descentSpeedMs.toFixed(1)} м/с</div>
+                <div className={`metric-value ${replaySpeedClass}`}>
+                  {replayFlightState.descentSpeedMs.toFixed(1)} м/с
+                </div>
               </div>
               <div className="metric-card">
                 <div className="metric-label">Топливо</div>

@@ -140,6 +140,65 @@ export function loadAutopilotDraft(
   };
 }
 
+/**
+ * Loads the draft for `league`. If `league` has no persisted draft yet in `scope`,
+ * carries over a non-empty persisted program from `preferredSourceLeague` (or the most
+ * recently updated league in the same scope) so students moving to a harder league can
+ * build directly on their existing autopilot.
+ */
+export function loadAutopilotDraftWithFallback(
+  league: League,
+  scope: DraftScope = FREE_FLIGHT_DRAFT_SCOPE,
+  preferredSourceLeague?: League,
+): StoredAutopilotDraft {
+  const direct = loadAutopilotDraft(league, scope);
+  if (direct.isPersisted) {
+    return direct;
+  }
+
+  const candidateLeagues: League[] = [];
+  if (preferredSourceLeague && preferredSourceLeague !== league) {
+    candidateLeagues.push(preferredSourceLeague);
+  }
+
+  const otherPersisted = LEAGUES.filter(
+    (lg) => lg !== league && lg !== preferredSourceLeague,
+  )
+    .map((lg) => loadAutopilotDraft(lg, scope))
+    .filter((draft) => draft.isPersisted && draft.program.statements.length > 0)
+    .sort((a, b) => b.updatedAtIso.localeCompare(a.updatedAtIso));
+
+  for (const sourceLeague of candidateLeagues) {
+    const candidate = loadAutopilotDraft(sourceLeague, scope);
+    if (candidate.isPersisted && candidate.program.statements.length > 0) {
+      return {
+        version: 1,
+        league,
+        updatedAtIso: '',
+        program: candidate.program,
+        blocklyState: candidate.blocklyState,
+        isPersisted: false,
+        pendingSync: false,
+      };
+    }
+  }
+
+  const latestOther = otherPersisted[0];
+  if (latestOther) {
+    return {
+      version: 1,
+      league,
+      updatedAtIso: '',
+      program: latestOther.program,
+      blocklyState: latestOther.blocklyState,
+      isPersisted: false,
+      pendingSync: false,
+    };
+  }
+
+  return direct;
+}
+
 export function saveAutopilotDraft(
   league: League,
   program: AutopilotProgram,

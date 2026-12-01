@@ -31,6 +31,8 @@ interface ProvingGroundPanelProps {
   readonly program: AutopilotProgram;
   readonly programValid: boolean;
   readonly programRevision: number;
+  readonly customConditions?: InitialConditions | null;
+  readonly onClearCustomConditions?: () => void;
 }
 
 type RunStatus = 'idle' | 'running' | 'paused' | 'finished';
@@ -65,6 +67,8 @@ export function ProvingGroundPanel({
   program,
   programValid,
   programRevision,
+  customConditions = null,
+  onClearCustomConditions,
 }: ProvingGroundPanelProps) {
   const [scenarioMode, setScenarioMode] = useState<ProvingGroundScenarioMode>('nominal');
   const [randomSeed, setRandomSeed] = useState<string>(() => createRandomSeed());
@@ -73,8 +77,10 @@ export function ProvingGroundPanel({
   const [launchedRevision, setLaunchedRevision] = useState<number>(programRevision);
 
   const initialConditions: InitialConditions = useMemo(
-    () => generateProvingGroundInitialConditions(craft.league, scenarioMode, randomSeed),
-    [craft.league, scenarioMode, randomSeed],
+    () =>
+      customConditions ??
+      generateProvingGroundInitialConditions(craft.league, scenarioMode, randomSeed),
+    [customConditions, craft.league, scenarioMode, randomSeed],
   );
 
   const initialFlightState = useMemo(
@@ -150,21 +156,36 @@ export function ProvingGroundPanel({
   }, []);
 
   const handleRollRandomScenario = useCallback(() => {
+    onClearCustomConditions?.();
     setScenarioMode('random');
     setRandomSeed(createRandomSeed());
-  }, []);
+  }, [onClearCustomConditions]);
 
-  // Keyboard shortcut: Ctrl+Enter / Cmd+Enter launches or restarts Proving Ground
+  // Keyboard shortcuts: Ctrl+Enter launches/restarts, Space pauses/resumes
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
         event.preventDefault();
         handleLaunch();
+        return;
+      }
+      if (event.code === 'Space' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const target = event.target as HTMLElement | null;
+        const isInteractive =
+          target instanceof HTMLInputElement ||
+          target instanceof HTMLTextAreaElement ||
+          target instanceof HTMLSelectElement ||
+          target instanceof HTMLButtonElement ||
+          Boolean(target?.closest('.blocklyWidgetDiv, .blocklyHtmlInput'));
+        if (!isInteractive && (statusRef.current === 'running' || statusRef.current === 'paused')) {
+          event.preventDefault();
+          handleTogglePause();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleLaunch]);
+  }, [handleLaunch, handleTogglePause]);
 
   // Fixed-step animation loop with variable playback speed (x1, x5, x10)
   useEffect(() => {
@@ -276,19 +297,27 @@ export function ProvingGroundPanel({
           <div className="pg-segmented" role="group" aria-label="Отладочный сценарий полигона">
             <button
               type="button"
-              className={`pg-seg-btn ${scenarioMode === 'nominal' ? 'pg-seg-btn--active' : ''}`}
-              onClick={() => setScenarioMode('nominal')}
+              className={`pg-seg-btn ${!customConditions && scenarioMode === 'nominal' ? 'pg-seg-btn--active' : ''}`}
+              aria-pressed={!customConditions && scenarioMode === 'nominal'}
+              onClick={() => {
+                onClearCustomConditions?.();
+                setScenarioMode('nominal');
+              }}
             >
               Типовой
             </button>
             <button
               type="button"
-              className={`pg-seg-btn ${scenarioMode === 'random' ? 'pg-seg-btn--active' : ''}`}
-              onClick={() => setScenarioMode('random')}
+              className={`pg-seg-btn ${!customConditions && scenarioMode === 'random' ? 'pg-seg-btn--active' : ''}`}
+              aria-pressed={!customConditions && scenarioMode === 'random'}
+              onClick={() => {
+                onClearCustomConditions?.();
+                setScenarioMode('random');
+              }}
             >
               Случайный
             </button>
-            {scenarioMode === 'random' && (
+            {!customConditions && scenarioMode === 'random' && (
               <button
                 type="button"
                 className="pg-seg-btn"
@@ -298,12 +327,17 @@ export function ProvingGroundPanel({
                 ↻ Новые
               </button>
             )}
+            {customConditions && (
+              <span className="pg-seg-btn pg-seg-btn--active" title="Условия проваленного спуска из серии">
+                Из серии
+              </span>
+            )}
           </div>
 
           <div className="pg-playback-actions">
             <button
               type="button"
-              className="btn btn--primary btn--small"
+              className="btn btn--cyan btn--small"
               onClick={handleLaunch}
               disabled={!programValid}
               title="Запустить автопилот в полигоне (Ctrl+Enter)"
@@ -406,7 +440,7 @@ export function ProvingGroundPanel({
                 </div>
                 <button
                   type="button"
-                  className="btn btn--primary btn--small"
+                  className="btn btn--secondary btn--small"
                   onClick={handleLaunch}
                   disabled={!programValid}
                 >
@@ -427,7 +461,7 @@ export function ProvingGroundPanel({
                 </div>
                 <button
                   type="button"
-                  className="btn btn--primary btn--small"
+                  className="btn btn--secondary btn--small"
                   onClick={handleLaunch}
                   disabled={!programValid}
                 >
@@ -441,7 +475,7 @@ export function ProvingGroundPanel({
             <div className="metric-card">
               <div className="metric-label">Высота h</div>
               <div className="metric-value">{flightState.altitudeM.toFixed(1)} м</div>
-              <div className="metric-sub">t = {flightState.timeS.toFixed(1)} с</div>
+              <div className="metric-sub tabular-nums">t = {flightState.timeS.toFixed(1)} с</div>
             </div>
 
             <div className="metric-card">
@@ -471,7 +505,7 @@ export function ProvingGroundPanel({
             <div className="metric-card">
               <div className="metric-label">Тяга F</div>
               <div className="metric-value">{flightState.actualThrustN.toFixed(0)} Н</div>
-              <div className="metric-sub">
+              <div className="metric-sub tabular-nums">
                 {flightState.throttlePercent.toFixed(0)}% · цель {commandedThrottle.toFixed(0)}%
               </div>
             </div>

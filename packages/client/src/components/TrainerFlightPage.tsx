@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ALTITUDE_CEILING_MULTIPLIER,
   MAX_FLIGHT_TIME_S,
@@ -38,6 +38,7 @@ interface TrainerFlightPageProps {
   readonly onSkipTrainer: () => void;
   readonly onExitToHome: () => void;
   readonly modeLabel?: string;
+  readonly syncStatusNode?: ReactNode;
 }
 
 function toTelemetryPoint(state: FlightState): TelemetryPoint {
@@ -59,6 +60,7 @@ export function TrainerFlightPage({
   onSkipTrainer,
   onExitToHome,
   modeLabel = 'Свободный полёт',
+  syncStatusNode = null,
 }: TrainerFlightPageProps) {
   const [flightState, setFlightState] = useState<FlightState>(() =>
     createInitialFlightState(craft, initialConditions),
@@ -151,7 +153,11 @@ export function TrainerFlightPage({
     return () => window.cancelAnimationFrame(rafId);
   }, [craft]);
 
-  useManualThrottleShortcuts(inFlightRef, setCommandedThrottle, handleRestart);
+  const handleTogglePause = useCallback(() => {
+    setIsPaused((p) => !p);
+  }, []);
+
+  useManualThrottleShortcuts(inFlightRef, setCommandedThrottle, handleRestart, handleTogglePause);
 
   const fuelPercent = craft.initialFuelKg > 0 ? (flightState.fuelKg / craft.initialFuelKg) * 100 : 0;
   const reservePercent =
@@ -188,10 +194,12 @@ export function TrainerFlightPage({
 
   return (
     <div className="flight-shell flight-shell--trainer">
+      <h1 className="sr-only">Тренажёр — Moonlander</h1>
       <header className="topbar">
         <div className="topbar-left">
           <span className="topbar-title">Moonlander</span>
           <span className="badge badge--cyan">{modeLabel}</span>
+          {syncStatusNode}
           <LeagueTopbarSwitch selectedLeague={craft.league} onSelectLeague={onSelectLeague} />
           <span className="badge">Попытка #{attemptNumber}</span>
         </div>
@@ -313,7 +321,7 @@ export function TrainerFlightPage({
             <div className="metric-card">
               <div className="metric-label">Высота</div>
               <div className="metric-value">{flightState.altitudeM.toFixed(1)} м</div>
-              <div className="metric-sub">Время: {flightState.timeS.toFixed(1)} с</div>
+              <div className="metric-sub tabular-nums">Время: {flightState.timeS.toFixed(1)} с</div>
             </div>
 
             <div className="metric-card">
@@ -324,7 +332,7 @@ export function TrainerFlightPage({
                   {speedDirectionSymbol}
                 </span>
               </div>
-              <div className="metric-sub">При касании ≤ {craft.softLandingMaxSpeedMs} м/с</div>
+              <div className="metric-sub tabular-nums">При касании ≤ {craft.softLandingMaxSpeedMs} м/с</div>
             </div>
 
             <div className="metric-card">
@@ -346,12 +354,19 @@ export function TrainerFlightPage({
             <div className="metric-card">
               <div className="metric-label">Фактическая тяга</div>
               <div className="metric-value">{flightState.actualThrustN.toFixed(0)} Н</div>
-              <div className="metric-sub">
-                {flightState.fuelKg <= 0 && !isFinished
-                  ? 'Топливо на исходе'
-                  : craft.maxThrustRateNPerS !== null || craft.minThrottlePercent > 0
-                    ? `${flightState.throttlePercent.toFixed(0)}% от F_max · цель ${commandedThrottle}%`
-                    : `${flightState.throttlePercent.toFixed(0)}% от F_max`}
+              <div className="metric-sub tabular-nums">
+                {flightState.fuelKg <= 0 && !isFinished ? (
+                  'Топливо на исходе'
+                ) : craft.maxThrustRateNPerS !== null || craft.minThrottlePercent > 0 ? (
+                  <>
+                    {flightState.throttlePercent.toFixed(0)}% от F<sub>max</sub> · цель{' '}
+                    {commandedThrottle}%
+                  </>
+                ) : (
+                  <>
+                    {flightState.throttlePercent.toFixed(0)}% от F<sub>max</sub>
+                  </>
+                )}
               </div>
             </div>
           </div>

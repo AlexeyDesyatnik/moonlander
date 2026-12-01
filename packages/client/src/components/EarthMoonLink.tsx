@@ -103,7 +103,11 @@ export function EarthMoonLink({
     }
 
     const theme = readCanvasTheme();
-    const animateLive = !isPaused && !isFinished && !isComparisonMode;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const animateLive = !isPaused && !isFinished && !isComparisonMode && !reducedMotion;
     let rafId = 0;
 
     const renderFrame = (nowMs: number) => {
@@ -136,9 +140,10 @@ export function EarthMoonLink({
       ctx.font = `600 11px ${theme.fontMono}`;
       ctx.textAlign = 'center';
       ctx.fillText(
-        `Земля ↔ Луна: ${EARTH_MOON_DISTANCE_KM.toLocaleString('ru-RU')} км · ~${ONE_WAY_LIGHT_DELAY_S.toFixed(1)} с в одну сторону (~${ROUND_TRIP_LIGHT_DELAY_S.toFixed(1)} с отклик)`,
+        `Земля ↔ Луна: ${EARTH_MOON_DISTANCE_KM.toLocaleString('ru-RU')} км · ~${ONE_WAY_LIGHT_DELAY_S.toFixed(1).replace('.', ',')} с в одну сторону (~${ROUND_TRIP_LIGHT_DELAY_S.toFixed(1).replace('.', ',')} с отклик)`,
         width / 2,
         13,
+        width - 16,
       );
 
       const globeCenterY = 53;

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   MISSION_STAGE_LABELS,
   TRAINER_SKIP_AFTER_ATTEMPTS,
@@ -41,12 +42,41 @@ const STAGES: readonly StageDescriptor[] = [
   },
 ];
 
+function LockGlyph() {
+  return (
+    <svg
+      className="stage-lock-icon"
+      width="11"
+      height="11"
+      viewBox="0 0 12 12"
+      fill="none"
+      aria-hidden="true"
+    >
+      <rect x="2.25" y="5.25" width="7.5" height="5.5" rx="1" stroke="currentColor" strokeWidth="1.25" />
+      <path d="M4 5.25V3.75a2 2 0 1 1 4 0v1.5" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function MissionStageBar({
   progression,
   onSelectStage,
   onSkipTrainer,
 }: MissionStageBarProps) {
   const showSkip = canSkipTrainer(progression) && Boolean(onSkipTrainer);
+  const [activeLockHint, setActiveLockHint] = useState<string | null>(null);
+
+  useEffect(() => {
+    setActiveLockHint(null);
+  }, [progression.currentStage, progression.trainerSoftLandings, progression.trainerSkipped, progression.earthControlAttempts]);
+
+  useEffect(() => {
+    if (!activeLockHint) {
+      return;
+    }
+    const timer = window.setTimeout(() => setActiveLockHint(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [activeLockHint]);
 
   return (
     <nav className="stage-bar" aria-label="Этапы миссии">
@@ -76,13 +106,20 @@ export function MissionStageBar({
                 ]
                   .filter(Boolean)
                   .join(' ')}
-                disabled={!unlocked}
+                aria-disabled={!unlocked}
                 aria-current={active ? 'step' : undefined}
                 title={unlocked ? `Перейти к этапу «${stage.label}»` : stage.lockHint}
-                onClick={() => onSelectStage(stage.id)}
+                onClick={() => {
+                  if (unlocked) {
+                    setActiveLockHint(null);
+                    onSelectStage(stage.id);
+                  } else {
+                    setActiveLockHint(stage.lockHint);
+                  }
+                }}
               >
                 <span className="stage-pill-index">
-                  {unlocked ? (completed ? '✓' : stage.index) : stage.index}
+                  {!unlocked ? <LockGlyph /> : completed ? '✓' : stage.index}
                 </span>
                 <span className="stage-pill-label">{stage.label}</span>
               </button>
@@ -90,6 +127,12 @@ export function MissionStageBar({
           );
         })}
       </div>
+
+      {activeLockHint && (
+        <div className="stage-lock-popover" role="status">
+          {activeLockHint}
+        </div>
+      )}
 
       {showSkip && onSkipTrainer && (
         <button

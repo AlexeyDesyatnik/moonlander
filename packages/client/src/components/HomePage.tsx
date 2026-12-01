@@ -132,7 +132,7 @@ export function HomePage({
             <div className="home-launch-bar">
               <button
                 type="button"
-                className="btn btn--primary home-launch-btn"
+                className={`btn ${team ? 'btn--primary' : 'btn--secondary'} home-launch-btn`}
                 onClick={onStartFlight}
               >
                 {team

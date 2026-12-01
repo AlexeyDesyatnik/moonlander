@@ -218,7 +218,7 @@ export function LanderCanvas({
     }
 
     // Ground label
-    ctx.fillStyle = theme.textSecondary;
+    ctx.fillStyle = theme.textPrimary;
     ctx.font = `11px ${theme.fontMono}`;
     ctx.textAlign = 'left';
     ctx.fillText('0 м — поверхность Луны', 8, groundY + 16);

@@ -84,9 +84,19 @@ function MissionApp() {
   const [screen, setScreen] = useState<Screen>('home');
   const [sessionSeed] = useState<string>(() => createFreeFlightSessionSeed());
   const [selectedLeague, setSelectedLeague] = useState<League>('cadets');
+  const [previousLeague, setPreviousLeague] = useState<League | undefined>(undefined);
   const [progression, setProgression] = useState<MissionProgression>(() =>
     createInitialMissionProgression(),
   );
+
+  const handleSelectLeague = useCallback((nextLeague: League) => {
+    setSelectedLeague((prev) => {
+      if (prev !== nextLeague) {
+        setPreviousLeague(prev);
+      }
+      return nextLeague;
+    });
+  }, []);
   const [team, setTeam] = useState<ActiveTeam | null>(null);
   const [teamBestResults, setTeamBestResults] = useState<
     Readonly<Partial<Record<League, TeamLeagueBestResult>>>
@@ -144,6 +154,7 @@ function MissionApp() {
     setOversizedDraftLeagues([]);
     setProgression(createInitialMissionProgression());
     setSelectedLeague('cadets');
+    setPreviousLeague(undefined);
     setScreen('home');
     setRestoreState('idle');
   }, []);
@@ -336,80 +347,75 @@ function MissionApp() {
   const activeBestResults = team ? teamBestResults : freeFlightBestResults;
   const activeBestResult = activeBestResults[selectedLeague] ?? null;
   const modeLabel = team ? `Команда «${team.name}»` : undefined;
-  const statusPill = team && screen === 'flight' && (
-    <div
+  const statusPill = team && screen === 'flight' ? (
+    <span
       className={`team-status-pill team-status-pill--${syncStatus}`}
       role="status"
       title={`Сессия урока «${team.sessionTitle}» · ПИН-код: ${team.pin}`}
     >
-      {team.name} · {SYNC_STATUS_LABELS[syncStatus]}
-    </div>
-  );
+      {SYNC_STATUS_LABELS[syncStatus]}
+    </span>
+  ) : null;
 
   if (screen === 'flight') {
     if (progression.currentStage === 'earth_control') {
       return (
-        <>
-          <EarthControlFlightPage
-            key={`earth-${selectedLeague}`}
-            craft={craft}
-            initialConditions={initialConditions}
-            progression={progression}
-            modeLabel={modeLabel}
-            onSelectLeague={setSelectedLeague}
-            onSelectStage={handleSelectStage}
-            onAttemptCompleted={handleEarthControlAttemptCompleted}
-            onExitToHome={() => setScreen('home')}
-          />
-          {statusPill}
-        </>
+        <EarthControlFlightPage
+          key={`earth-${selectedLeague}`}
+          craft={craft}
+          initialConditions={initialConditions}
+          progression={progression}
+          modeLabel={modeLabel}
+          syncStatusNode={statusPill}
+          onSelectLeague={handleSelectLeague}
+          onSelectStage={handleSelectStage}
+          onAttemptCompleted={handleEarthControlAttemptCompleted}
+          onExitToHome={() => setScreen('home')}
+        />
       );
     }
 
     if (progression.currentStage === 'autopilot') {
       return (
-        <>
-          <AutopilotStagePage
-            key={`autopilot-${getDraftScopeKey(activeDraftScope)}-${selectedLeague}`}
-            craft={craft}
-            progression={progression}
-            modeLabel={modeLabel}
-            isFreeFlight={!team}
-            draftScope={activeDraftScope}
-            syncWarning={
-              team && oversizedDraftLeagues.includes(selectedLeague)
-                ? 'Черновик автопилота слишком большой для сохранения на сервер. Уменьшите количество блоков в программе.'
-                : null
-            }
-            sessionCode={team?.sessionCode}
-            bestResult={activeBestResult}
-            onSelectLeague={setSelectedLeague}
-            onSelectStage={handleSelectStage}
-            onDraftSaved={handleDraftSaved}
-            onSubmitTestSeries={handleSubmitTestSeries}
-            onExitToHome={() => setScreen('home')}
-          />
-          {statusPill}
-        </>
+        <AutopilotStagePage
+          key={`autopilot-${getDraftScopeKey(activeDraftScope)}-${selectedLeague}`}
+          craft={craft}
+          progression={progression}
+          modeLabel={modeLabel}
+          syncStatusNode={statusPill}
+          isFreeFlight={!team}
+          draftScope={activeDraftScope}
+          fallbackDraftLeague={previousLeague}
+          syncWarning={
+            team && oversizedDraftLeagues.includes(selectedLeague)
+              ? 'Черновик автопилота слишком большой для сохранения на сервер. Уменьшите количество блоков в программе.'
+              : null
+          }
+          sessionCode={team?.sessionCode}
+          bestResult={activeBestResult}
+          onSelectLeague={handleSelectLeague}
+          onSelectStage={handleSelectStage}
+          onDraftSaved={handleDraftSaved}
+          onSubmitTestSeries={handleSubmitTestSeries}
+          onExitToHome={() => setScreen('home')}
+        />
       );
     }
 
     return (
-      <>
-        <TrainerFlightPage
-          key={`trainer-${selectedLeague}`}
-          craft={craft}
-          initialConditions={initialConditions}
-          progression={progression}
-          modeLabel={modeLabel}
-          onSelectLeague={setSelectedLeague}
-          onSelectStage={handleSelectStage}
-          onAttemptCompleted={handleTrainerAttemptCompleted}
-          onSkipTrainer={handleSkipTrainer}
-          onExitToHome={() => setScreen('home')}
-        />
-        {statusPill}
-      </>
+      <TrainerFlightPage
+        key={`trainer-${selectedLeague}`}
+        craft={craft}
+        initialConditions={initialConditions}
+        progression={progression}
+        modeLabel={modeLabel}
+        syncStatusNode={statusPill}
+        onSelectLeague={handleSelectLeague}
+        onSelectStage={handleSelectStage}
+        onAttemptCompleted={handleTrainerAttemptCompleted}
+        onSkipTrainer={handleSkipTrainer}
+        onExitToHome={() => setScreen('home')}
+      />
     );
   }
 
@@ -418,7 +424,7 @@ function MissionApp() {
       selectedLeague={selectedLeague}
       team={team}
       bestResult={activeBestResult}
-      onSelectLeague={setSelectedLeague}
+      onSelectLeague={handleSelectLeague}
       onStartFlight={() => setScreen('flight')}
       onTeamEntered={enterTeam}
       onTeamLogout={() => void leaveTeam(true)}

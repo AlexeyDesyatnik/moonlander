@@ -28,6 +28,9 @@ export function readCanvasTheme() {
     accentTelemetry: token('--accent-telemetry'),
     statusOk: token('--status-ok'),
     statusDanger: token('--status-danger'),
+    blocklyControlFill: token('--blockly-control-fill'),
+    blocklyTelemetryFill: token('--blockly-telemetry-fill'),
+    blocklyLogicFill: token('--blockly-logic-fill'),
     fontMono: token('--font-mono'),
     fontSans: token('--font-sans'),
   };

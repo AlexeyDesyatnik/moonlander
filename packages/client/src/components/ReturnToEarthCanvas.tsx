@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EARTH_MOON_DISTANCE_KM } from '@moonlander/shared';
 import { drawLanderSilhouette, prepareHiDpiCanvas, readCanvasTheme, useCanvasLayout } from '../utils/canvas.js';
 import { drawPlanetDisc } from '../utils/earthMoonIllustrations.js';
@@ -59,6 +59,15 @@ const RETURN_STARS: ReadonlyArray<readonly [number, number, number]> = [
 export function ReturnToEarthCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasLayout = useCanvasLayout(canvasRef);
+  const startTimestampMsRef = useRef<number | null>(null);
+  const [replayCount, setReplayCount] = useState(0);
+  const [finished, setFinished] = useState(false);
+
+  const handleReplay = () => {
+    startTimestampMsRef.current = null;
+    setFinished(false);
+    setReplayCount((n) => n + 1);
+  };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -66,14 +75,25 @@ export function ReturnToEarthCanvas() {
       return;
     }
     const theme = readCanvasTheme();
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let rafId = 0;
-    let startTimestampMs: number | null = null;
 
     const renderFrame = (timestampMs: number) => {
-      if (startTimestampMs === null) {
-        startTimestampMs = timestampMs;
+      let elapsedS: number;
+      if (reducedMotion) {
+        elapsedS = ANIMATION_DURATION_S;
+      } else {
+        if (startTimestampMsRef.current === null) {
+          startTimestampMsRef.current = timestampMs;
+        }
+        elapsedS = Math.min(
+          ANIMATION_DURATION_S,
+          Math.max(0, (timestampMs - startTimestampMsRef.current) / 1000),
+        );
       }
-      const elapsedS = Math.min(ANIMATION_DURATION_S, Math.max(0, (timestampMs - startTimestampMs) / 1000));
       const prepared = prepareHiDpiCanvas(canvas, 640, 230);
       if (!prepared) {
         return;
@@ -238,12 +258,14 @@ export function ReturnToEarthCanvas() {
 
       if (elapsedS < ANIMATION_DURATION_S) {
         rafId = window.requestAnimationFrame(renderFrame);
+      } else if (!reducedMotion) {
+        setFinished(true);
       }
     };
 
     rafId = window.requestAnimationFrame(renderFrame);
     return () => window.cancelAnimationFrame(rafId);
-  }, [canvasLayout]);
+  }, [canvasLayout, replayCount]);
 
   return (
     <div className="return-earth-wrap">
@@ -253,6 +275,15 @@ export function ReturnToEarthCanvas() {
         role="img"
         aria-label="Возвращение посадочного модуля к Земле"
       />
+      {finished && (
+        <button
+          type="button"
+          className="btn btn--secondary btn--small return-replay-btn"
+          onClick={handleReplay}
+        >
+          ↺ Повтор
+        </button>
+      )}
     </div>
   );
 }
