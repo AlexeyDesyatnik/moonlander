@@ -6,6 +6,7 @@ import {
   type TeamLeagueBestResult,
   type TeamSessionPayload,
 } from '@moonlander/shared';
+import { HomeHeroCanvas } from './HomeHeroCanvas.js';
 import { LeagueSelectionList } from './LeagueSwitcher.js';
 import { TeamEntryPanel } from './TeamEntryPanel.js';
 
@@ -55,9 +56,15 @@ export function HomePage({
   return (
     <main className="home-page">
       <section className="home-console">
-        <header className="home-header">
-          <h1 className="home-title">Moonlander</h1>
-          <p className="home-subtitle">Учебный симулятор посадки на Луну.</p>
+        <header className="home-header home-header--hero">
+          <HomeHeroCanvas />
+          <div className="home-header-scrim" aria-hidden="true" />
+          <div className="home-header-content">
+            <h1 className="home-title">Moonlander</h1>
+            <p className="home-subtitle">
+              Учебный симулятор посадки на Луну: от ручного торможения к бортовому автопилоту.
+            </p>
+          </div>
         </header>
 
         <section className="home-route" aria-labelledby="home-route-heading">
@@ -123,11 +130,7 @@ export function HomePage({
 
             <LeagueSelectionList selectedLeague={selectedLeague} onSelectLeague={onSelectLeague} />
 
-            <p className="home-league-note">
-              В лигах «Курсанты» и «Пилоты» масса постоянна, тяга меняется мгновенно. В лиге
-              «Испытатели» масса уменьшается по мере расхода топлива, тяга меняется постепенно, а у
-              включённого двигателя есть минимальная тяга.
-            </p>
+            <p className="home-league-note">{descriptor.description}</p>
 
             <div className="home-launch-bar">
               <button

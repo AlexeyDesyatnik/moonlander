@@ -175,6 +175,13 @@
   --blockly-logic-fill: #1b212c;
 
   /* Translucent console overlays */
+  --hero-scrim: linear-gradient(
+    90deg,
+    rgba(6, 9, 15, 0.96) 0%,
+    rgba(6, 9, 15, 0.88) 44%,
+    rgba(6, 9, 15, 0.24) 68%,
+    rgba(6, 9, 15, 0) 86%
+  );
   --overlay-scrim: rgba(4, 6, 10, 0.8);
   --overlay-hud: rgba(13, 17, 24, 0.92);
   --overlay-soft: rgba(9, 32, 24, 0.94);
@@ -440,6 +447,40 @@ button {
   border-bottom: 1px solid var(--border-hairline);
 }
 
+.home-header--hero {
+  position: relative;
+  overflow: hidden;
+  min-height: 156px;
+  justify-content: center;
+  padding: 22px 26px;
+  background: var(--bg-void);
+}
+
+.home-hero-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.home-header-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--hero-scrim);
+}
+
+.home-header-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 58%;
+}
+
 .brand-eyebrow {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -460,8 +501,8 @@ button {
 }
 
 .home-header .home-title {
-  font-size: 34px;
-  letter-spacing: 0.04em;
+  font-size: 38px;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
@@ -469,21 +510,24 @@ button {
   margin: 0;
   color: var(--text-secondary);
   font-size: 14px;
-  max-width: 64ch;
+  max-width: 52ch;
 }
 
 .home-route {
   padding: 14px 24px 16px;
-  background: var(--bg-surface);
+  background-color: var(--bg-surface);
+  background-image: var(--surface-sheen);
   border-bottom: 1px solid var(--border-hairline);
 }
 
 .home-route h2 {
   margin: 0 0 10px;
   font-family: var(--font-display);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
 }
 
 .home-stages-list {
@@ -492,27 +536,39 @@ button {
   list-style: none;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 
 .home-stages-list li {
+  position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 10px;
+  align-items: start;
+  gap: 11px;
 }
 
 .home-stages-list li + li {
-  padding-left: 14px;
-  border-left: 1px solid var(--border-hairline);
+  padding-left: 16px;
+  border-left: 1px dashed var(--border-strong);
 }
 
 .home-stage-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-void);
+  border: 1px solid var(--accent-amber-border);
+  box-shadow: var(--shadow-recessed);
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--accent-amber);
-  line-height: 1.3;
+  line-height: 1;
 }
 
 .home-route h3 {
@@ -592,23 +648,75 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 10px 14px;
+  gap: 12px;
+  padding: 9px 14px 9px 10px;
   border: 1px solid var(--border-hairline);
   border-top-color: var(--border-top-catch);
   border-radius: var(--radius-xs);
   background-color: var(--bg-surface);
   background-image: var(--control-sheen);
   color: var(--text-primary);
-  font-family: var(--font-display);
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
   text-align: left;
   box-shadow: var(--shadow-control);
   transition: border-color 0.16s cubic-bezier(0.22, 1, 0.36, 1),
     background-color 0.16s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.league-option-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.league-option-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.league-option-name {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.league-option-spec {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.league-patch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-void);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-recessed);
+  color: var(--text-secondary);
+  transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.league-option:hover .league-patch:not(.league-patch--active) {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.league-patch--active {
+  background: var(--accent-amber-soft);
+  border-color: var(--accent-amber-border);
+  color: var(--accent-amber);
 }
 
 .league-option:hover {
@@ -621,6 +729,10 @@ button {
   background-image: linear-gradient(180deg, rgba(245, 158, 11, 0.12) 0%, rgba(245, 158, 11, 0.02) 100%);
   border-color: var(--accent-amber);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(251, 191, 36, 0.4);
+}
+
+.league-option[aria-pressed='true'] .league-option-spec {
+  color: var(--text-secondary);
 }
 
 .league-option-limit {
@@ -641,6 +753,10 @@ button {
   margin: 0;
   font-size: 13px;
   color: var(--text-secondary);
+}
+
+.home-league-note {
+  min-height: 4.2em;
 }
 
 .home-launch-bar {
@@ -683,6 +799,14 @@ button {
 }
 
 @media (max-width: 690px) {
+  .home-header--hero {
+    min-height: 132px;
+  }
+
+  .home-header-content {
+    max-width: 100%;
+  }
+
   .home-stages-list {
     grid-template-columns: 1fr;
     gap: 8px;
@@ -703,9 +827,26 @@ button {
     padding-block: 12px;
   }
 
-  .home-col {
+  .home-header--hero {
+    min-height: 118px;
+    padding-block: 14px;
+  }
+
+  .home-header .home-title {
+    font-size: 32px;
+  }
+
+  .home-route {
     padding-block: 10px;
-    gap: 8px;
+  }
+
+  .home-col {
+    padding-block: 12px;
+    gap: 10px;
+  }
+
+  .league-option {
+    padding-block: 7px;
   }
 
   .home-footer {

@@ -1,4 +1,11 @@
 import { LEAGUES, LEAGUE_DESCRIPTORS, type League } from '@moonlander/shared';
+import { LeaguePatchIcon } from './LeaguePatchIcon.js';
+
+const LEAGUE_SUBTITLES: Readonly<Record<League, string>> = {
+  cadets: 'Постоянная масса · мгновенная тяга',
+  engineers: 'Постоянная масса · точное торможение',
+  testers: 'Переменная масса · инерция и мин. тяга',
+};
 
 interface LeagueSwitcherProps {
   readonly selectedLeague: League;
@@ -20,7 +27,13 @@ export function LeagueSelectionList({ selectedLeague, onSelectLeague }: LeagueSw
             aria-pressed={active}
             onClick={() => onSelectLeague(leagueId)}
           >
-            <span>{descriptor.name}</span>
+            <span className="league-option-main">
+              <LeaguePatchIcon league={leagueId} active={active} />
+              <span className="league-option-copy">
+                <span className="league-option-name">{descriptor.name}</span>
+                <span className="league-option-spec">{LEAGUE_SUBTITLES[leagueId]}</span>
+              </span>
+            </span>
             <span className="league-option-limit tabular-nums">
               ≤ {descriptor.softLandingMaxSpeedMs} м/с
             </span>
