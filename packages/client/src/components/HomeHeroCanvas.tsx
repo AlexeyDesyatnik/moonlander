@@ -171,6 +171,7 @@ export function HomeHeroCanvas() {
         y: landerFeetY,
         scale,
         plumeLength: 24 * plumeFlicker,
+        exhaustPhase: t,
       });
 
       ctx.restore();

@@ -89,6 +89,7 @@ interface LanderPose {
   readonly scale?: number;
   readonly alpha?: number;
   readonly plumeLength?: number;
+  readonly exhaustPhase?: number;
   readonly ghost?: boolean;
   readonly crashed?: boolean;
 }
@@ -101,7 +102,17 @@ type LanderPoint = readonly [number, number];
 export function drawLanderSilhouette(
   ctx: CanvasRenderingContext2D,
   theme: CanvasTheme,
-  { x, y, angle = 0, scale = 1, alpha = 1, plumeLength = 0, ghost = false, crashed = false }: LanderPose,
+  {
+    x,
+    y,
+    angle = 0,
+    scale = 1,
+    alpha = 1,
+    plumeLength = 0,
+    exhaustPhase = 0,
+    ghost = false,
+    crashed = false,
+  }: LanderPose,
 ): void {
   if (alpha <= 0.005) {
     return;
@@ -125,21 +136,57 @@ export function drawLanderSilhouette(
   const nozzleExitY = nozzleTopY + 6;
 
   if (!crashed && plumeLength > 0) {
-    const drawPlume = (halfWidth: number, length: number) => {
+    const drawCurvedPlume = (halfWidth: number, bulge: number, length: number) => {
       ctx.beginPath();
       ctx.moveTo(-halfWidth, nozzleExitY);
-      ctx.lineTo(halfWidth, nozzleExitY);
-      ctx.lineTo(0, nozzleExitY + length);
+      ctx.quadraticCurveTo(-halfWidth * bulge, nozzleExitY + length * 0.34, 0, nozzleExitY + length);
+      ctx.quadraticCurveTo(halfWidth * bulge, nozzleExitY + length * 0.34, halfWidth, nozzleExitY);
       ctx.closePath();
       ctx.fill();
     };
-    ctx.fillStyle = ghost ? theme.accentTelemetry : theme.accentAmber;
-    ctx.globalAlpha = opacity * (ghost ? 0.4 : 0.8);
-    drawPlume(5, plumeLength);
+
     if (!ghost) {
+      // Soft ambient engine bloom beneath the nozzle
+      ctx.save();
+      ctx.translate(0, nozzleExitY + plumeLength * 0.35);
+      ctx.scale(13 + plumeLength * 0.24, 11 + plumeLength * 0.56);
+      const bloom = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      bloom.addColorStop(0, theme.accentAmber);
+      bloom.addColorStop(1, 'transparent');
+      ctx.globalAlpha = opacity * 0.34;
+      ctx.fillStyle = bloom;
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+    }
+
+    ctx.fillStyle = ghost ? theme.accentTelemetry : theme.accentAmber;
+    ctx.globalAlpha = opacity * (ghost ? 0.38 : 0.88);
+    drawCurvedPlume(5.2, 1.32, plumeLength);
+
+    if (!ghost) {
+      ctx.fillStyle = theme.landerEnamelLight;
+      ctx.globalAlpha = opacity * 0.92;
+      drawCurvedPlume(3.1, 1.15, plumeLength * 0.58);
+
       ctx.fillStyle = theme.textPrimary;
       ctx.globalAlpha = opacity;
-      drawPlume(2.5, plumeLength * 0.45);
+      drawCurvedPlume(1.7, 1.05, plumeLength * 0.3);
+
+      // Lightweight deterministic exhaust particles streaming from the plume
+      if (plumeLength > 8) {
+        const sparkCount = Math.min(8, Math.max(3, Math.round(plumeLength / 9)));
+        for (let i = 0; i < sparkCount; i++) {
+          const p = (exhaustPhase * 2.4 + i / sparkCount) % 1;
+          const spread = Math.sin(i * 11.7 + exhaustPhase * 6) * (1.8 + p * 4.5);
+          const py = nozzleExitY + plumeLength * (0.28 + p * 0.92);
+          const pr = Math.max(0.6, (1 - p) * 1.5);
+          ctx.globalAlpha = opacity * (1 - p) * 0.72;
+          ctx.fillStyle = p < 0.35 ? theme.textPrimary : theme.accentAmber;
+          ctx.beginPath();
+          ctx.arc(spread, py, pr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     }
     ctx.globalAlpha = opacity;
   }

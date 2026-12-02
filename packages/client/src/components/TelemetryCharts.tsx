@@ -39,6 +39,10 @@ interface SingleChartProps {
     readonly color: ReferenceColor;
     readonly label: string;
   }>;
+  readonly safeBand?: {
+    readonly from: number;
+    readonly to: number;
+  };
 }
 
 function findNearestPoint(
@@ -73,6 +77,7 @@ function TelemetryChart({
   minY,
   maxY,
   referenceLines = [],
+  safeBand,
 }: SingleChartProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasLayout = useCanvasLayout(canvasRef);
@@ -139,7 +144,40 @@ function TelemetryChart({
       }
     }
 
-    // Plot frame & Y labels
+    // Plot frame, subtle interior grid & Y labels
+    ctx.save();
+    ctx.strokeStyle = theme.borderHairline;
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.42;
+    ctx.setLineDash([2, 4]);
+    for (let g = 1; g <= 3; g++) {
+      const gy = padTop + (plotH * g) / 4;
+      ctx.beginPath();
+      ctx.moveTo(padLeft, gy);
+      ctx.lineTo(padLeft + plotW, gy);
+      ctx.stroke();
+
+      const gx = padLeft + (plotW * g) / 4;
+      ctx.beginPath();
+      ctx.moveTo(gx, padTop);
+      ctx.lineTo(gx, padTop + plotH);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Optional safe landing speed corridor shading
+    if (safeBand) {
+      const yTop = toY(Math.max(minY, Math.min(maxY, safeBand.to)));
+      const yBot = toY(Math.max(minY, Math.min(maxY, safeBand.from)));
+      if (yBot > yTop) {
+        ctx.save();
+        ctx.fillStyle = theme.statusOk;
+        ctx.globalAlpha = 0.085;
+        ctx.fillRect(padLeft + 1, yTop, plotW - 2, yBot - yTop);
+        ctx.restore();
+      }
+    }
+
     ctx.strokeStyle = theme.borderHairline;
     ctx.lineWidth = 1;
     ctx.strokeRect(padLeft, padTop, plotW, plotH);
@@ -202,6 +240,7 @@ function TelemetryChart({
       }
       ctx.strokeStyle = strokeColor;
       ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
       ctx.stroke();
 
       if (fill && series.length > 1) {
@@ -210,8 +249,11 @@ function TelemetryChart({
         ctx.lineTo(toX(last[0]), toY(minY));
         ctx.lineTo(toX(first[0]), toY(minY));
         ctx.closePath();
-        ctx.fillStyle = strokeColor;
-        ctx.globalAlpha = 0.12;
+        const areaGrad = ctx.createLinearGradient(0, padTop, 0, padTop + plotH);
+        areaGrad.addColorStop(0, strokeColor);
+        areaGrad.addColorStop(1, 'transparent');
+        ctx.fillStyle = areaGrad;
+        ctx.globalAlpha = 0.22;
         ctx.fill();
       }
       ctx.restore();
@@ -221,6 +263,25 @@ function TelemetryChart({
       drawPolyline(ghostPoints, ghostColor, true);
     }
     drawPolyline(points, primaryColor, false, fillArea);
+
+    const drawLiveHeadDot = (pt: readonly [number, number] | null | undefined, dotColor: string) => {
+      if (!pt) {
+        return;
+      }
+      const dx = toX(pt[0]);
+      const dy = toY(Math.max(minY, Math.min(maxY, pt[1])));
+      ctx.save();
+      ctx.fillStyle = dotColor;
+      ctx.globalAlpha = 0.28;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
 
     // Interactive replay time cursor
     if (cursorTimeS !== null) {
@@ -235,18 +296,11 @@ function TelemetryChart({
       ctx.stroke();
       ctx.restore();
 
-      const drawDot = (pt: readonly [number, number] | null | undefined, dotColor: string) => {
-        if (!pt) {
-          return;
-        }
-        ctx.fillStyle = dotColor;
-        ctx.beginPath();
-        ctx.arc(toX(pt[0]), toY(Math.max(minY, Math.min(maxY, pt[1]))), 3.5, 0, Math.PI * 2);
-        ctx.fill();
-      };
-
-      drawDot(activeGhost, ghostColor);
-      drawDot(activePrimary, primaryColor);
+      drawLiveHeadDot(activeGhost, ghostColor);
+      drawLiveHeadDot(activePrimary, primaryColor);
+    } else {
+      drawLiveHeadDot(activeGhost, ghostColor);
+      drawLiveHeadDot(activePrimary, primaryColor);
     }
 
     ctx.restore();
@@ -262,6 +316,7 @@ function TelemetryChart({
     minY,
     maxY,
     referenceLines,
+    safeBand,
     canvasLayout,
   ]);
 
@@ -356,6 +411,7 @@ export function TelemetryCharts({
           maxTimeS={sharedMaxTimeS}
           minY={Math.floor(minObservedSpeed / 5) * 5}
           maxY={Math.ceil(maxObservedSpeed / 5) * 5}
+          safeBand={{ from: 0, to: craft.softLandingMaxSpeedMs }}
           referenceLines={[
             { value: 0, color: 'textMuted', label: '0 м/с' },
             {
