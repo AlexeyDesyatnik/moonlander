@@ -237,6 +237,7 @@ export function ReturnToEarthCanvas() {
         scale,
         alpha: craftAlpha,
         plumeLength: thrustFactor > 0.02 ? thrustFactor * 72 * flicker : 0,
+        exhaustPhase: elapsedS,
       });
       ctx.restore();
 

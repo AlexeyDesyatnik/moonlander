@@ -69,6 +69,67 @@ function describeFailureReason(finalState: FlightState): string {
   return 'Спуск не завершён мягкой посадкой.';
 }
 
+function ReturnMissionEmblem() {
+  return (
+    <span className="ts-return-emblem" aria-hidden="true">
+      <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+        <path
+          d="M14 2.2L24 7.6V20.4L14 25.8L4 20.4V7.6L14 2.2Z"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M8.5 19.6C10.3 18.4 12.1 17.9 14 17.9C15.9 17.9 17.7 18.4 19.5 19.6"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+          opacity="0.7"
+        />
+        <path
+          d="M14 16V7.6M14 7.6L10.4 11.2M14 7.6L17.6 11.2"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
+  );
+}
+
+interface RunChipData {
+  readonly number: number;
+  readonly status: 'ok' | 'warn' | 'fail' | 'pending';
+  readonly caption: string;
+}
+
+function TestSeriesRunsStrip({ runs }: { readonly runs: readonly RunChipData[] }) {
+  return (
+    <ol className="ts-runs-strip tabular-nums" aria-label="Статус 5 спусков испытательной серии">
+      {runs.map((run, idx) => (
+        <li
+          key={run.number}
+          className={`ts-run-chip ts-run-chip--${run.status}`}
+          style={{ animationDelay: `${idx * 105}ms` }}
+        >
+          <span className="ts-run-chip-head">
+            <span className="ts-run-chip-num">№{run.number}</span>
+            <span className="ts-run-chip-mark" aria-hidden="true">
+              {run.status === 'ok' || run.status === 'warn'
+                ? '✓'
+                : run.status === 'fail'
+                  ? '✕'
+                  : '—'}
+            </span>
+          </span>
+          <span className="ts-run-chip-caption">{run.caption}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function TestSeriesResultModal({
   craft,
   submission,
@@ -222,8 +283,22 @@ export function TestSeriesResultModal({
 
   if (result.passed) {
     const isReturnRank = result.victoryRank === 'return_to_earth';
+    const passedRunChips: readonly RunChipData[] = result.scenarios.map((sc) => ({
+      number: sc.scenarioNumber,
+      status: sc.returnReserveMet ? 'ok' : 'warn',
+      caption: sc.returnReserveMet
+        ? `${sc.touchdownSpeedMs.toFixed(1)} м/с · резерв OK`
+        : `${sc.touchdownSpeedMs.toFixed(1)} м/с · −${sc.returnReserveDeficitKg.toFixed(0)} кг`,
+    }));
+
     const efficiencyReadout = (
       <>
+        {isReturnRank && (
+          <div className="ts-return-badge-row">
+            <ReturnMissionEmblem />
+            <span className="ts-return-rank-tag">Возврат на Землю</span>
+          </div>
+        )}
         <div className="metric-label">КПД посадки</div>
         <div className="metric-value metric-value--ok">{result.efficiencyPercent.toFixed(2)}%</div>
         <div className="metric-sub">
@@ -241,7 +316,7 @@ export function TestSeriesResultModal({
         onClick={handleBackdropClick}
       >
         <section
-          className={`ts-modal tabular-nums ${isReturnRank ? 'ts-modal--wide' : ''}`}
+          className={`ts-modal tabular-nums ${isReturnRank ? 'ts-modal--wide ts-modal--return' : ''}`}
           ref={modalRef}
           tabIndex={-1}
         >
@@ -283,6 +358,8 @@ export function TestSeriesResultModal({
               </button>
             </div>
           </header>
+
+          <TestSeriesRunsStrip runs={passedRunChips} />
 
           {isReturnRank ? (
             <div className="ts-return-hero">
@@ -366,6 +443,20 @@ export function TestSeriesResultModal({
   }
 
   const { failedScenario } = result;
+  const failedRunChips: readonly RunChipData[] = Array.from(
+    { length: result.totalScenarios },
+    (_, idx) => {
+      const scenarioNumber = idx + 1;
+      if (scenarioNumber < failedScenario.scenarioNumber) {
+        return { number: scenarioNumber, status: 'ok', caption: 'Мягкая посадка' };
+      }
+      if (scenarioNumber === failedScenario.scenarioNumber) {
+        return { number: scenarioNumber, status: 'fail', caption: 'Сбой спуска' };
+      }
+      return { number: scenarioNumber, status: 'pending', caption: 'Не запущен' };
+    },
+  );
+
   const clampedIndex = Math.min(replayIndex, Math.max(0, failedSamples.length - 1));
   const currentSample = failedSamples[clampedIndex];
   const replayFlightState = currentSample
@@ -427,6 +518,8 @@ export function TestSeriesResultModal({
             </button>
           </div>
         </header>
+
+        <TestSeriesRunsStrip runs={failedRunChips} />
 
         {bestResult && (
           <div className="ts-callout ts-callout--info">

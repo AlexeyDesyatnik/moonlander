@@ -167,31 +167,63 @@ class MoonlanderNumberField extends Blockly.FieldNumber {
 }
 
 export function createMoonlanderBlocklyTheme(theme: CanvasTheme): Blockly.Theme {
-  const blockStyle = (fill: string, outline: string) => ({
+  const blockStyle = (fill: string, secondary: string, outline: string) => ({
     colourPrimary: fill,
-    colourSecondary: theme.bgSurface,
+    colourSecondary: secondary || theme.bgSurface,
     colourTertiary: outline,
   });
   return Blockly.Theme.defineTheme('moonlander', {
     name: 'moonlander',
     base: Blockly.Themes.Classic,
     blockStyles: {
-      logic_blocks: blockStyle(theme.blocklyLogicFill || theme.bgSurfaceHover, theme.textMuted),
-      control_blocks: blockStyle(theme.blocklyControlFill || theme.bgSurfaceHover, theme.accentAmber),
-      sensor_blocks: blockStyle(theme.blocklyTelemetryFill || theme.bgSurface, theme.accentTelemetry),
-      constant_blocks: blockStyle(theme.bgConsole, theme.textMuted),
-      math_blocks: blockStyle(theme.bgSurface, theme.textMuted),
-      formula_blocks: blockStyle(theme.blocklyTelemetryFill || theme.bgSurfaceHover, theme.accentTelemetry),
-      variable_blocks: blockStyle(theme.blocklyLogicFill || theme.bgSurfaceHover, theme.textSecondary),
-      memory_blocks: blockStyle(theme.bgConsole, theme.textSecondary),
+      control_blocks: blockStyle(
+        theme.blocklyControlFill || theme.bgSurfaceHover,
+        theme.blocklyControlSecondary,
+        theme.accentAmber,
+      ),
+      logic_blocks: blockStyle(
+        theme.blocklyLogicFill || theme.bgSurfaceHover,
+        theme.blocklyLogicSecondary,
+        theme.blocklyLogicBorder || theme.textMuted,
+      ),
+      sensor_blocks: blockStyle(
+        theme.blocklyTelemetryFill || theme.bgSurface,
+        theme.blocklyTelemetrySecondary,
+        theme.accentTelemetry,
+      ),
+      constant_blocks: blockStyle(
+        theme.blocklyConstantFill || theme.bgConsole,
+        theme.blocklyConstantSecondary,
+        theme.blocklyConstantBorder || theme.textMuted,
+      ),
+      math_blocks: blockStyle(
+        theme.blocklyMathFill || theme.bgSurface,
+        theme.blocklyMathSecondary,
+        theme.blocklyMathBorder || theme.accentTelemetry,
+      ),
+      formula_blocks: blockStyle(
+        theme.blocklyFormulaFill || theme.bgSurfaceHover,
+        theme.blocklyFormulaSecondary,
+        theme.statusOk,
+      ),
+      variable_blocks: blockStyle(
+        theme.blocklyMemoryFill || theme.bgSurfaceHover,
+        theme.blocklyMemorySecondary,
+        theme.blocklyMemoryBorder || theme.accentAmber,
+      ),
+      memory_blocks: blockStyle(
+        theme.blocklyMemoryFill || theme.bgConsole,
+        theme.blocklyMemorySecondary,
+        theme.blocklyMemoryBorder || theme.textSecondary,
+      ),
     },
     categoryStyles: {
       control_category: { colour: theme.accentAmber },
-      logic_category: { colour: theme.textMuted },
+      logic_category: { colour: theme.blocklyLogicBorder || theme.textMuted },
       sensor_category: { colour: theme.accentTelemetry },
-      constant_category: { colour: theme.borderStrong },
-      math_category: { colour: theme.textMuted },
-      variables_category: { colour: theme.textSecondary },
+      constant_category: { colour: theme.blocklyConstantBorder || theme.borderStrong },
+      math_category: { colour: theme.statusOk },
+      variables_category: { colour: theme.blocklyMemoryBorder || theme.textSecondary },
     },
     componentStyles: {
       workspaceBackgroundColour: theme.bgVoid,

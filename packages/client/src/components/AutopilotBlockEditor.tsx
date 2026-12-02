@@ -113,6 +113,19 @@ export function AutopilotBlockEditor({
       onInputHintRef.current?.(hint);
     });
 
+    let disposed = false;
+    if (document.fonts) {
+      void document.fonts.ready.then(() => {
+        if (disposed) {
+          return;
+        }
+        for (const block of workspace.getAllBlocks(false)) {
+          block.render();
+        }
+        Blockly.svgResize(workspace);
+      });
+    }
+
     let observer: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(() => {
@@ -122,6 +135,7 @@ export function AutopilotBlockEditor({
     }
 
     return () => {
+      disposed = true;
       onInputHintRef.current?.(null);
       unregisterHintListener();
       observer?.disconnect();
