@@ -438,7 +438,15 @@ export function EarthControlFlightPage({
               )}
             </div>
 
-            <div className="metric-card">
+            <div
+              className={`metric-card ${
+                speedClass === 'metric-value--danger'
+                  ? 'metric-card--danger'
+                  : speedClass === 'metric-value--ok'
+                    ? 'metric-card--ok'
+                    : ''
+              }`}
+            >
               <div className="metric-label">Скорость спуска</div>
               <div className={`metric-value ${speedClass}`}>
                 {displayedState.descentSpeedMs.toFixed(1)} м/с
@@ -466,17 +474,32 @@ export function EarthControlFlightPage({
                   Реально: {displayedGhostState.fuelKg.toFixed(1)} кг
                 </div>
               ) : (
-                <div className="fuel-bar-track" aria-hidden="true">
+                <>
+                  <div className="fuel-bar-track" aria-hidden="true">
+                    <div
+                      className={`fuel-bar-fill ${
+                        displayedState.fuelKg < craft.returnReserveFuelKg ? 'fuel-bar-fill--low' : ''
+                      }`}
+                      style={{ width: `${Math.max(0, Math.min(100, fuelPercent))}%` }}
+                    />
+                    <div
+                      className="fuel-reserve-marker"
+                      style={{ left: `${Math.max(0, Math.min(100, reservePercent))}%` }}
+                      title={`Резерв возврата: ${craft.returnReserveFuelKg} кг`}
+                    />
+                  </div>
                   <div
-                    className="fuel-bar-fill"
-                    style={{ width: `${Math.max(0, Math.min(100, fuelPercent))}%` }}
-                  />
-                  <div
-                    className="fuel-reserve-marker"
-                    style={{ left: `${Math.max(0, Math.min(100, reservePercent))}%` }}
-                    title={`Резерв возврата: ${craft.returnReserveFuelKg} кг`}
-                  />
-                </div>
+                    className={`metric-sub tabular-nums ${
+                      displayedState.fuelKg >= craft.returnReserveFuelKg
+                        ? 'fuel-reserve-sub--ok'
+                        : 'fuel-reserve-sub--warn'
+                    }`}
+                  >
+                    {displayedState.fuelKg >= craft.returnReserveFuelKg
+                      ? `Резерв ${craft.returnReserveFuelKg} кг сохранён`
+                      : `Ниже резерва ${craft.returnReserveFuelKg} кг`}
+                  </div>
+                </>
               )}
             </div>
 
@@ -574,6 +597,7 @@ export function EarthControlFlightPage({
               sliderId="earth-throttle-slider"
               label={`Команда тяги с Земли (дойдёт до Луны через +${oneWayDelayText} с)`}
               value={commandedThrottle}
+              actualPercent={displayedState.throttlePercent}
               minThrottlePercent={craft.minThrottlePercent}
               onChange={setCommandedThrottle}
             />

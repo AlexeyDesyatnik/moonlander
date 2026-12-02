@@ -146,42 +146,99 @@ interface ManualThrottleBoxProps {
   readonly sliderId: string;
   readonly label: string;
   readonly value: number;
+  readonly actualPercent?: number;
   readonly minThrottlePercent?: number;
   readonly disabled?: boolean;
   readonly onChange: (throttlePercent: number) => void;
 }
 
+const THROTTLE_SCALE_TICKS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100] as const;
+
 export function ManualThrottleBox({
   sliderId,
   label,
   value,
+  actualPercent,
   minThrottlePercent = 0,
   disabled = false,
   onChange,
 }: ManualThrottleBoxProps) {
   const clampedToFloor = value > 0 && value < minThrottlePercent;
+  const effectiveTarget = clampedToFloor ? minThrottlePercent : value;
+  const displayedActual = Math.max(0, Math.min(100, actualPercent ?? effectiveTarget));
+  const showActualLag = actualPercent !== undefined && Math.abs(displayedActual - effectiveTarget) >= 1.5;
 
   return (
-    <div className="throttle-box">
+    <div className={`throttle-box ${disabled ? 'throttle-box--disabled' : ''}`}>
       <div className="throttle-header">
         <label htmlFor={sliderId} className="panel-title">
           {label}
         </label>
-        <span className="throttle-percent">
-          {clampedToFloor ? `${value}% → мин. ${minThrottlePercent}%` : `${value}%`}
-        </span>
+        <div className="throttle-readout-group tabular-nums">
+          {showActualLag && (
+            <span className="throttle-actual-tag" title="Фактическая тяга двигателя в данный момент">
+              факт {Math.round(displayedActual)}%
+            </span>
+          )}
+          <span className="throttle-percent">
+            {clampedToFloor ? `${value}% → мин. ${minThrottlePercent}%` : `${value}%`}
+          </span>
+        </div>
       </div>
-      <input
-        id={sliderId}
-        className="throttle-slider"
-        type="range"
-        min={0}
-        max={100}
-        step={1}
-        value={value}
-        disabled={disabled}
-        onChange={(e) => onChange(Number(e.target.value))}
-      />
+
+      <div className="throttle-control">
+        <div className="throttle-track" aria-hidden="true">
+          {minThrottlePercent > 0 && (
+            <div
+              className="throttle-deadzone"
+              style={{ width: `${Math.min(100, minThrottlePercent)}%` }}
+            >
+              <span className="throttle-deadzone-label">uₘᵢₙ {minThrottlePercent}%</span>
+            </div>
+          )}
+
+          <div
+            className="throttle-target-fill"
+            style={{ width: `${Math.max(0, Math.min(100, effectiveTarget))}%` }}
+          />
+          <div
+            className="throttle-actual-fill"
+            style={{ width: `${displayedActual}%` }}
+          />
+
+          <div className="throttle-ticks">
+            {THROTTLE_SCALE_TICKS.map((tick) => (
+              <span
+                key={tick}
+                className={`throttle-tick ${tick % 25 === 0 ? 'throttle-tick--major' : ''}`}
+                style={{ left: `${tick}%` }}
+              />
+            ))}
+          </div>
+
+          <div
+            className="throttle-thumb"
+            style={{
+              left: `calc(8px + (100% - 16px) * ${Math.max(0, Math.min(100, value)) / 100})`,
+            }}
+          >
+            <span className="throttle-thumb-notch" />
+          </div>
+        </div>
+
+        <input
+          id={sliderId}
+          className="throttle-native-range"
+          type="range"
+          min={0}
+          max={100}
+          step={1}
+          value={value}
+          disabled={disabled}
+          onChange={(e) => onChange(Number(e.target.value))}
+        />
+      </div>
+
       <div className="preset-row">
         {THROTTLE_PRESETS.map((preset) => (
           <button

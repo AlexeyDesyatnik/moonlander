@@ -324,7 +324,15 @@ export function TrainerFlightPage({
               <div className="metric-sub tabular-nums">Время: {flightState.timeS.toFixed(1)} с</div>
             </div>
 
-            <div className="metric-card">
+            <div
+              className={`metric-card ${
+                speedClass === 'metric-value--danger'
+                  ? 'metric-card--danger'
+                  : speedClass === 'metric-value--ok'
+                    ? 'metric-card--ok'
+                    : ''
+              }`}
+            >
               <div className="metric-label">Скорость спуска</div>
               <div className={`metric-value ${speedClass}`}>
                 {flightState.descentSpeedMs.toFixed(1)} м/с
@@ -340,7 +348,9 @@ export function TrainerFlightPage({
               <div className="metric-value">{flightState.fuelKg.toFixed(1)} кг</div>
               <div className="fuel-bar-track" aria-hidden="true">
                 <div
-                  className="fuel-bar-fill"
+                  className={`fuel-bar-fill ${
+                    flightState.fuelKg < craft.returnReserveFuelKg ? 'fuel-bar-fill--low' : ''
+                  }`}
                   style={{ width: `${Math.max(0, Math.min(100, fuelPercent))}%` }}
                 />
                 <div
@@ -348,6 +358,17 @@ export function TrainerFlightPage({
                   style={{ left: `${Math.max(0, Math.min(100, reservePercent))}%` }}
                   title={`Резерв возврата: ${craft.returnReserveFuelKg} кг`}
                 />
+              </div>
+              <div
+                className={`metric-sub tabular-nums ${
+                  flightState.fuelKg >= craft.returnReserveFuelKg
+                    ? 'fuel-reserve-sub--ok'
+                    : 'fuel-reserve-sub--warn'
+                }`}
+              >
+                {flightState.fuelKg >= craft.returnReserveFuelKg
+                  ? `Резерв ${craft.returnReserveFuelKg} кг сохранён`
+                  : `Ниже резерва ${craft.returnReserveFuelKg} кг`}
               </div>
             </div>
 
@@ -379,6 +400,7 @@ export function TrainerFlightPage({
                 : 'Целевая тяга двигателя (мгновенный отклик 0–100%)'
             }
             value={commandedThrottle}
+            actualPercent={flightState.throttlePercent}
             minThrottlePercent={craft.minThrottlePercent}
             disabled={isFinished}
             onChange={setCommandedThrottle}
