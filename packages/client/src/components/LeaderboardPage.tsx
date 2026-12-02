@@ -14,7 +14,6 @@ import {
 } from '../api/lessonApi.js';
 import { isAbortError, LatestRequestGuard } from '../api/latestRequest.js';
 import { loadStoredTeamSession } from '../api/teamSessionStorage.js';
-import { formatClockTime } from '../utils/format.js';
 import {
   InProgressLeaderboardTable,
   LeaderboardTable,
@@ -211,35 +210,23 @@ export function LeaderboardPage() {
     <main className="home-page">
       <section className="home-console home-console--wide">
         <header className="console-page-header lb-header-row">
-          <div>
-            <h1 className="home-title">
-              {mode === 'week'
-                ? 'Лидерборд предметной недели'
-                : currentSession
-                  ? `Лидерборд урока: ${currentSession.session.title}`
-                  : 'Лидерборд сессии урока'}
-            </h1>
-            <p className="home-subtitle">Соревновательный рейтинг · Moonlander</p>
-          </div>
-          <div className="lb-header-actions">
-            {mode === 'session' && activeSessionCode && (
+          <h1 className="home-title">
+            {mode === 'week'
+              ? 'Лидерборд предметной недели'
+              : currentSession
+                ? `Лидерборд урока: ${currentSession.session.title}`
+                : 'Лидерборд сессии урока'}
+          </h1>
+          {mode === 'session' && activeSessionCode && (
+            <div className="lb-header-actions">
               <a
                 className="btn btn--secondary btn--small"
                 href={`/projector/${encodeURIComponent(activeSessionCode)}`}
               >
                 Экран проектора
               </a>
-            )}
-            <button
-              type="button"
-              className="btn btn--secondary btn--small"
-              onClick={() =>
-                void (mode === 'week' ? refreshWeek() : refreshSession(activeSessionCode))
-              }
-            >
-              Обновить
-            </button>
-          </div>
+            </div>
+          )}
         </header>
 
         <div className="console-page-body leaderboard-page">
@@ -296,39 +283,11 @@ export function LeaderboardPage() {
           </form>
         )}
 
-        <div className="badge-row">
-          {mode === 'week' && weekData && (
-            <span className="badge badge--cyan">Сессий уроков в зачёте: {weekData.sessionCount}</span>
-          )}
-          {mode === 'session' && currentSession && (
-            <>
-              <span className="badge badge--cyan">
-                Код входа: {currentSession.session.code}
-              </span>
-              <span className={`badge ${currentSession.session.active ? 'badge--green' : 'badge--amber'}`}>
-                {currentSession.session.active ? 'Сессия открыта' : 'Сессия закрыта'}
-              </span>
-              <span className="badge">Команд в уроке: {currentSession.session.teamCount}</span>
-            </>
-          )}
-          {myTeam && (
-            <span className="badge badge--green">Ваша команда: «{myTeam.name}»</span>
-          )}
-          {currentData && <span className="badge">Обновлено: {formatClockTime(currentData.generatedAtIso)}</span>}
-        </div>
-
         <LeagueCountTabs
           selectedLeague={selectedLeague}
           leagues={currentLeagues}
           onSelectLeague={setSelectedLeague}
         />
-
-        <p className="lb-criteria-note">
-          Места распределяются строго по убыванию <strong>ранга победы</strong> (
-          <em>посадка с возвратом</em> выше <em>посадки в один конец</em>), затем по убыванию{' '}
-          <strong>КПД посадки</strong>, а при равенстве КПД — по меньшему времени от момента входа{' '}
-          <strong>команды</strong> в свою <strong>сессию урока</strong>.
-        </p>
 
         {error && (
           <div className="team-entry-error" role="alert">

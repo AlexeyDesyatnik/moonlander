@@ -101,18 +101,26 @@ export function LeaderboardTable({
         <tbody>
           {entries.map((entry) => {
             const isHighlighted = highlightTeamId !== undefined && entry.teamId === highlightTeamId;
+            const podiumRank =
+              entry.place === 1 ? 1 : entry.place === 2 ? 2 : entry.place === 3 ? 3 : null;
             const podiumClass =
-              entry.place === 1
+              podiumRank === 1
                 ? 'place-badge--gold'
-                : entry.place === 2
+                : podiumRank === 2
                   ? 'place-badge--silver'
-                  : entry.place === 3
+                  : podiumRank === 3
                     ? 'place-badge--bronze'
                     : '';
+            const rowClasses = [
+              podiumRank ? `leaderboard-row--podium-${podiumRank}` : '',
+              isHighlighted ? 'leaderboard-row--self' : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
             return (
               <tr
                 key={`${entry.league}-${entry.teamId}`}
-                className={isHighlighted ? 'leaderboard-row--self' : undefined}
+                className={rowClasses || undefined}
               >
                 <td>
                   <span className={`place-badge ${podiumClass}`}>{entry.place}</span>
@@ -183,10 +191,6 @@ export function InProgressLeaderboardTable({
         <h2 className="lb-in-progress-title">
           В процессе <span className="badge">{entries.length}</span>
         </h2>
-        <p className="lb-criteria-note">
-          Все команды, которые ещё не сдали испытательную серию автопилота (сортировка: Автопилот →
-          Управление с Земли → Тренажёр).
-        </p>
       </div>
 
       <div className="ts-table-wrap">
@@ -228,13 +232,15 @@ export function InProgressLeaderboardTable({
                       <code className="lb-session-code">{entry.sessionCode}</code>
                     </td>
                   )}
-                  <td className="lb-stage-cell">
-                    <span className={`badge ${STAGE_BADGE_CLASS[entry.currentStage]}`}>
-                      {MISSION_STAGE_LABELS[entry.currentStage]}
-                    </span>
-                    <span className="lb-in-progress-league">
-                      {LEAGUE_DESCRIPTORS[entry.selectedLeague].name}
-                    </span>
+                  <td>
+                    <div className="lb-stage-cell">
+                      <span className={`badge ${STAGE_BADGE_CLASS[entry.currentStage]}`}>
+                        {MISSION_STAGE_LABELS[entry.currentStage]}
+                      </span>
+                      <span className="lb-in-progress-league">
+                        {LEAGUE_DESCRIPTORS[entry.selectedLeague].name}
+                      </span>
+                    </div>
                   </td>
                   <td className="lb-mono lb-muted">—</td>
                   <td className="lb-mono lb-muted">—</td>
